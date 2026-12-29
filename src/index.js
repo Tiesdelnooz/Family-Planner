@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers';
 import { parseCalendars } from './config.js';
 
 const COOKIE = '__Host-session';
@@ -22,28 +23,48 @@ function same(a, b) {
   return diff === 0;
 }
 
-let ready;
-function database(env) {
-  ready ??= env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS dinners (date TEXT PRIMARY KEY, name TEXT NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)')
-  ]).catch((error) => { ready = undefined; throw error; });
-  return ready.then(() => env.DB);
+// Keeps dinners, notes and failed logins. There is one store for the whole family.
+export class FamilyStore extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS dinners (date TEXT PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
+    `);
+  }
+  state() {
+    return {
+      dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
+      notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
+    };
+  }
+  setDinner(date, name) {
+    if (name) this.sql.exec('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2', date, name);
+    else this.sql.exec('DELETE FROM dinners WHERE date = ?', date);
+  }
+  setNotes(text) {
+    this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
+  }
+  mayTry(ip) {
+    this.sql.exec('DELETE FROM login_attempts WHERE at < ?', Date.now() - ATTEMPT_WINDOW);
+    return this.sql.exec('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ?', ip).one().n < MAX_ATTEMPTS;
+  }
+  addAttempt(ip) {
+    this.sql.exec('INSERT INTO login_attempts (ip, at) VALUES (?, ?)', ip, Date.now());
+  }
 }
+const store = (env) => env.STORE.get(env.STORE.idFromName('family'));
 
 async function login(request, env) {
-  const db = await database(env);
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
-  const now = Date.now();
-  await db.prepare('DELETE FROM login_attempts WHERE at < ?').bind(now - ATTEMPT_WINDOW).run();
-  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ?').bind(ip).first();
-  if (n >= MAX_ATTEMPTS) return json({ error: 'too_many_attempts' }, 429);
+  if (!(await store(env).mayTry(ip))) return json({ error: 'too_many_attempts' }, 429);
 
   const { password } = await request.json();
   const token = await sign(env.FAMILY_PASSWORD);
   if (typeof password !== 'string' || !password || !same(await sign(password), token)) {
-    await db.prepare('INSERT INTO login_attempts (ip, at) VALUES (?, ?)').bind(ip, now).run();
+    await store(env).addAttempt(ip);
     return json({ error: 'wrong_password' }, 401);
   }
   return json({ ok: true }, 200, {
@@ -91,30 +112,18 @@ async function api(request, env, path) {
   const cal = route.match(/^GET \/api\/calendar\/(\d+)$/);
   if (cal) return calendar(Number(cal[1]), calendars);
 
-  const db = await database(env);
-  if (route === 'GET /api/state') {
-    const [dinners, notes] = await db.batch([
-      db.prepare('SELECT date, name FROM dinners'),
-      db.prepare('SELECT text FROM notes WHERE id = 1')
-    ]);
-    return json({
-      dinners: Object.fromEntries(dinners.results.map((d) => [d.date, d.name])),
-      notes: notes.results[0]?.text ?? ''
-    });
-  }
+  if (route === 'GET /api/state') return json(await store(env).state());
   const dinner = route.match(/^PUT \/api\/dinner\/(\d{4}-\d{2}-\d{2})$/);
   if (dinner) {
     const { name } = await request.json();
     if (typeof name !== 'string' || name.length > 60) return json({ error: 'invalid' }, 400);
-    await (name.trim()
-      ? db.prepare('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2').bind(dinner[1], name.trim())
-      : db.prepare('DELETE FROM dinners WHERE date = ?').bind(dinner[1])).run();
+    await store(env).setDinner(dinner[1], name.trim());
     return json({ ok: true });
   }
   if (route === 'PUT /api/notes') {
     const { text } = await request.json();
     if (typeof text !== 'string' || text.length > 500) return json({ error: 'invalid' }, 400);
-    await db.prepare('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1').bind(text).run();
+    await store(env).setNotes(text);
     return json({ ok: true });
   }
   return json({ error: 'not_found' }, 404);

@@ -8,7 +8,7 @@ This repository holds no family data. Names, calendar links and the password are
 
 You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and about ten minutes.
 
-1. In Cloudflare, open **Workers & Pages**, choose **Create application**, then **GitHub**, and pick this repository. Keep the name `family-planner`. If it asks for a deploy command, use `npx wrangler deploy`. Choose **Save and Deploy**. This also creates the database.
+1. In Cloudflare, open **Workers & Pages**, choose **Create application**, then **GitHub**, and pick this repository. Keep the name `family-planner` and the deploy command `npx wrangler deploy`. Set the production branch to `claude/project-thread-4nmloj`, because there is no `main` branch yet. Choose **Save and Deploy**.
 2. In Google Calendar on a computer, open **Settings**, pick a calendar on the left, choose **Integrate calendar**, and copy the **Secret address in iCal format**. Do this for each calendar you want to show.
 3. In Cloudflare, open the `family-planner` Worker, then **Settings**, **Variables and secrets**, and add two values of the type **Secret**:
    - `FAMILY_PASSWORD`: a long password that you share only with your family.
