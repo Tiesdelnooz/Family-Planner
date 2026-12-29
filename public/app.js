@@ -104,7 +104,7 @@ function render() {
         const picture = iconFor(e.title);
         return el('button', {
           class: only === null || e.person === only || isFamily(e) ? 'event' : 'event dim', colour: colour(e.person), onclick: () => openDetail(e, n)
-        }, el('span', { text: e.time || 'Ganztägig' }, ...(picture ? [icon(picture)] : [])), el('div', { text: e.title }));
+        }, el('span', { text: e.time || 'Ganztags' }, ...(picture ? [icon(picture)] : [])), el('div', { text: e.title }));
       })),
       el('button', { class: 'dinner', 'aria-label': `Abendessen am ${day}: ${dinner || 'Gericht auswählen'}`, onclick: () => openDinner(n) },
         el('b', { text: 'Abendessen' }), el('span', { class: dinner ? '' : 'empty', text: dinner || '+ Wählen' })));
@@ -215,7 +215,7 @@ async function save(path, body) {
 function openDetail(e, n) {
   $('detail').style.setProperty('--c', colour(e.person));
   $('detail-title').textContent = e.title;
-  $('detail-when').textContent = `${long(n)}, ${e.time ? e.time + (e.end ? ' bis ' + e.end : '') + ' Uhr' : 'ganztägig'}`;
+  $('detail-when').textContent = `${long(n)}, ${e.time ? e.time + (e.end ? ' bis ' + e.end : '') + ' Uhr' : 'ganztags'}`;
   $('detail-where').textContent = e.location;
   $('detail-who').textContent = config.people[e.person]?.name || '';
   $('detail').showModal();
