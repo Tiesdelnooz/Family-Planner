@@ -1,37 +1,37 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Family planner</title>
+<title>Familienplaner</title>
 <link rel="icon" href="/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <form id="login" class="gate" hidden>
-  <h1>Family planner</h1>
-  <label for="password">Family password</label>
+  <h1>Familienplaner</h1>
+  <label for="password">Familienpasswort</label>
   <input id="password" type="password" autocomplete="current-password" required>
-  <button class="primary">Open the planner</button>
+  <button class="primary">Planer öffnen</button>
   <p id="login-error" role="alert"></p>
 </form>
 
 <div id="setup" class="gate" hidden>
-  <h1>Almost there</h1>
-  <p>Add the <b>FAMILY_PASSWORD</b> secret in Cloudflare, under Settings, Variables and secrets. Then reload this page.</p>
+  <h1>Fast geschafft</h1>
+  <p>Füge in Cloudflare unter „Settings“, „Variables and secrets“ das Secret <b>FAMILY_PASSWORD</b> hinzu. Lade diese Seite danach neu.</p>
 </div>
 
 <main id="planner" hidden>
   <section class="week-side">
     <header>
-      <nav aria-label="Week">
-        <button id="prev-week" class="arrow" aria-label="Previous week"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <nav aria-label="Woche">
+        <button id="prev-week" class="arrow" aria-label="Vorherige Woche"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 id="week-title" aria-live="polite"></h1>
-        <button id="next-week" class="arrow" aria-label="Next week"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button id="next-week" class="arrow" aria-label="Nächste Woche"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </nav>
-      <button id="current-week" class="soft" hidden>Current week</button>
+      <button id="current-week" class="soft" hidden>Aktuelle Woche</button>
       <div id="people"></div>
     </header>
     <p id="status" role="status" hidden></p>
@@ -42,28 +42,28 @@
       <div class="month-head">
         <h2 id="month-title"></h2>
         <div>
-          <button id="prev-month" class="arrow" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <button id="next-month" class="arrow" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button id="prev-month" class="arrow" aria-label="Vorheriger Monat"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button id="next-month" class="arrow" aria-label="Nächster Monat"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
         </div>
       </div>
-      <div class="heads"><b>Mo</b><b>Tu</b><b>We</b><b>Th</b><b>Fr</b><b>Sa</b><b>Su</b></div>
+      <div class="heads"><b>Mo</b><b>Di</b><b>Mi</b><b>Do</b><b>Fr</b><b>Sa</b><b>So</b></div>
       <div id="month"></div>
     </section>
     <section class="card notes">
-      <h2><label for="notes">Notes</label></h2>
-      <textarea id="notes" maxlength="500" placeholder="Tap to write"></textarea>
+      <h2><label for="notes">Notizen</label></h2>
+      <textarea id="notes" maxlength="500" placeholder="Zum Schreiben tippen"></textarea>
     </section>
   </aside>
 </main>
 
 <dialog id="dinner" aria-labelledby="dinner-title">
-  <div class="dialog-head"><h2 id="dinner-title"></h2><button class="soft" data-close>Close</button></div>
+  <div class="dialog-head"><h2 id="dinner-title"></h2><button class="soft" data-close>Schließen</button></div>
   <div id="dishes"></div>
   <form id="own">
-    <label for="own-dish">Something else</label>
+    <label for="own-dish">Etwas anderes</label>
     <input id="own-dish" maxlength="60" autocomplete="off">
-    <button class="primary">Save</button>
-    <button type="button" class="soft" id="clear-dinner">Clear</button>
+    <button class="primary">Speichern</button>
+    <button type="button" class="soft" id="clear-dinner">Löschen</button>
   </form>
 </dialog>
 
@@ -71,7 +71,7 @@
   <h2 id="detail-title"></h2>
   <p id="detail-when"></p>
   <p id="detail-where"></p>
-  <div class="dialog-head"><span id="detail-who"></span><button data-close>Close</button></div>
+  <div class="dialog-head"><span id="detail-who"></span><button data-close>Schließen</button></div>
 </dialog>
 <script type="module" src="/app.js"></script>
 </body>

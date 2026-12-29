@@ -3,10 +3,10 @@ import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { iconFor } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const COLOURS = ['#cfe3ff', '#ffd9a8', '#c9efd2', '#e6d8fb', '#ffd3dc', '#c5ecee'];
-const DISHES = ['Pasta', 'Soup', 'Wraps', 'Pancakes', 'Pizza', 'Fish and rice', 'Curry', 'Salad', 'Potato mash', 'Omelette', 'Fries', 'Leftovers'];
+const DISHES = ['Nudeln', 'Suppe', 'Wraps', 'Pfannkuchen', 'Pizza', 'Fisch mit Reis', 'Curry', 'Salat', 'Kartoffelpüree', 'Omelett', 'Pommes', 'Reste'];
 const CACHE = 'family-planner-last-seen';
 
 let config = { people: [], timeZone: 'Europe/Amsterdam' };
@@ -25,8 +25,8 @@ const today = () => dayNumber(new Intl.DateTimeFormat('en-CA', { timeZone: confi
 const weekday = (n) => (((n + 3) % 7) + 7) % 7; // 1 January 1970 was a Thursday
 const date = (n) => new Date(n * 86400000);
 const monthOf = (n) => date(n).getUTCMonth();
-const short = (n) => `${date(n).getUTCDate()} ${MONTHS[monthOf(n)].slice(0, 3)}`;
-const long = (n) => `${DAYS[weekday(n)]} ${date(n).getUTCDate()} ${MONTHS[monthOf(n)]}`;
+const short = (n) => `${date(n).getUTCDate()}.\u00a0${MONTHS[monthOf(n)].slice(0, 3)}`;
+const long = (n) => `${DAYS[weekday(n)]}, ${date(n).getUTCDate()}. ${MONTHS[monthOf(n)]}`;
 const firstOf = (year, month) => Date.UTC(year, month, 1) / 86400000;
 const colour = (person) => COLOURS[person % COLOURS.length];
 
@@ -72,14 +72,14 @@ function show(id) {
   for (const part of ['login', 'setup', 'planner']) $(part).hidden = part !== id;
 }
 
-function isFamily(e) { return /^(everyone|family|iedereen|familie|gezin|allemaal|samen)$/i.test(config.people[e.person]?.name || ''); }
+function isFamily(e) { return /^(alle|everyone|family|iedereen|familie|gezin|allemaal|samen)$/i.test(config.people[e.person]?.name || ''); }
 const eventsOn = (n) => events[dayKey(n)] || [];
 
 function render() {
   const now = today(), monday = selected - weekday(selected), sunday = monday + 6;
   const thursday = monday + 3;
   const weekNo = 1 + Math.floor((thursday - firstOf(date(thursday).getUTCFullYear(), 0)) / 7);
-  $('week-title').textContent = `Week ${weekNo}, ${monthOf(monday) === monthOf(sunday) ? date(monday).getUTCDate() : short(monday)} – ${short(sunday)}`;
+  $('week-title').textContent = `Woche ${weekNo}, ${monthOf(monday) === monthOf(sunday) ? date(monday).getUTCDate() + '.' : short(monday)} – ${short(sunday)}`;
   $('current-week').hidden = now >= monday && now <= sunday;
 
   $('people').className = only === null ? '' : 'filtered';
@@ -89,25 +89,25 @@ function render() {
   })));
 
   const messages = [];
-  if (offline) messages.push('No connection. Showing the last plan that was loaded.');
-  else if (!config.people.some((p) => p.calendar)) messages.push('No calendar address found. Check the CALENDARS secret in Cloudflare, then reload.');
-  else if (failed.length) messages.push(`Could not load the calendar of ${failed.join(' and ')}. Trying again soon.`);
-  if (unsaved) messages.push('Your last change was not saved. Please try again.');
+  if (offline) messages.push('Keine Verbindung. Du siehst den zuletzt geladenen Plan.');
+  else if (!config.people.some((p) => p.calendar)) messages.push('Keine Kalenderadresse gefunden. Prüfe das Secret CALENDARS in Cloudflare und lade die Seite neu.');
+  else if (failed.length) messages.push(`Kalender von ${failed.join(' und ')} konnte nicht geladen werden. Neuer Versuch in Kürze.`);
+  if (unsaved) messages.push('Deine letzte Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.');
   $('status').hidden = !messages.length;
   $('status').textContent = messages.join(' ');
 
   $('week').replaceChildren(...DAYS.map((day, i) => {
     const n = monday + i, dinner = dinners[dayKey(n)];
     return el('section', { class: n === now ? 'day now' : 'day', 'aria-label': long(n) },
-      el('h3', { text: day.slice(0, 3) }, el('b', { text: date(n).getUTCDate() })),
+      el('h3', { text: day.slice(0, 2) }, el('b', { text: date(n).getUTCDate() })),
       el('div', { class: 'events' }, ...eventsOn(n).map((e) => {
         const picture = iconFor(e.title);
         return el('button', {
           class: only === null || e.person === only || isFamily(e) ? 'event' : 'event dim', colour: colour(e.person), onclick: () => openDetail(e, n)
-        }, el('span', { text: e.time || 'All day' }, ...(picture ? [icon(picture)] : [])), el('div', { text: e.title }));
+        }, el('span', { text: e.time || 'Ganztägig' }, ...(picture ? [icon(picture)] : [])), el('div', { text: e.title }));
       })),
-      el('button', { class: 'dinner', 'aria-label': `Dinner on ${day}: ${dinner || 'choose a dish'}`, onclick: () => openDinner(n) },
-        el('b', { text: 'Dinner' }), el('span', { class: dinner ? '' : 'empty', text: dinner || '+ Choose' })));
+      el('button', { class: 'dinner', 'aria-label': `Abendessen am ${day}: ${dinner || 'Gericht auswählen'}`, onclick: () => openDinner(n) },
+        el('b', { text: 'Abendessen' }), el('span', { class: dinner ? '' : 'empty', text: dinner || '+ Wählen' })));
   }));
 
   const year = date(selected).getUTCFullYear(), month = monthOf(selected);
@@ -215,7 +215,7 @@ async function save(path, body) {
 function openDetail(e, n) {
   $('detail').style.setProperty('--c', colour(e.person));
   $('detail-title').textContent = e.title;
-  $('detail-when').textContent = `${long(n)}, ${e.time ? e.time + (e.end ? ' to ' + e.end : '') : 'all day'}`;
+  $('detail-when').textContent = `${long(n)}, ${e.time ? e.time + (e.end ? ' bis ' + e.end : '') + ' Uhr' : 'ganztägig'}`;
   $('detail-where').textContent = e.location;
   $('detail-who').textContent = config.people[e.person]?.name || '';
   $('detail').showModal();
@@ -226,7 +226,7 @@ function openDinner(n) {
   // What you ate lately comes first, then the standard list.
   const used = Object.keys(dinners).sort().reverse().map((d) => dinners[d]);
   const dishes = [...new Map([...used.slice(0, 40), ...DISHES].map((d) => [d.toLowerCase(), d])).values()].slice(0, 16);
-  $('dinner-title').textContent = `Dinner on ${DAYS[weekday(n)]}`;
+  $('dinner-title').textContent = `Abendessen am ${DAYS[weekday(n)]}`;
   $('dishes').replaceChildren(...dishes.map((d) => el('button', { text: d, 'aria-pressed': String(d === current), onclick: () => setDinner(d) })));
   $('own-dish').value = '';
   $('dinner').showModal();
@@ -247,8 +247,8 @@ $('login').addEventListener('submit', async (event) => {
     $('password').value = '';
     await refresh(true);
   } catch (error) {
-    $('login-error').textContent = error.status === 401 ? 'That password is not right.'
-      : error.status === 429 ? 'Too many tries. Wait 15 minutes.' : 'The planner could not be reached. Try again.';
+    $('login-error').textContent = error.status === 401 ? 'Das Passwort stimmt nicht.'
+      : error.status === 429 ? 'Zu viele Versuche. Warte 15 Minuten.' : 'Der Planer ist nicht erreichbar. Versuche es noch einmal.';
   }
 });
 $('own').addEventListener('submit', (event) => {

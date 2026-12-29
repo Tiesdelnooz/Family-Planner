@@ -36,7 +36,7 @@ export function expandCalendar(ICAL, text, { from, to, timeZone }) {
         date: dayKey(n),
         time: firstDay ? a.time : null,
         end: firstDay && last === first && a.time !== b.time ? b.time : null,
-        title: event.summary || 'Busy',
+        title: event.summary || 'Beschäftigt',
         location: event.location || ''
       });
     }

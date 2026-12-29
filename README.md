@@ -21,7 +21,8 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 
 - Each name in `CALENDARS` gets a colour, in this order: blue, orange, green, purple, pink, teal.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
-- Events of someone called Everyone, Family, Iedereen or Gezin get a dot in the month and stay visible when you tap one person.
+- The planner's own text is in German. Events keep the language they were written in.
+- Events of someone called Alle, Everyone, Family, Iedereen or Gezin get a dot in the month and stay visible when you tap one person.
 
 ## Good to know
 

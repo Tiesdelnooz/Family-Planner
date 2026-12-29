@@ -39,14 +39,21 @@ test('reads the calendar setting', () => {
 });
 test('never shows a calendar address as a name', () => {
   const url = 'https://calendar.google.com/calendar/ical/a%40b.test/private-1/basic.ics';
-  const everyone = [{ name: 'Everyone', url }];
-  for (const text of [url, `"${url}"`, `=${url}`, `Everyone = ${url}`, `Everyone: ${url}`, url.replace('https', 'webcal'), `Everyone=<${url}>;`]) {
+  const everyone = [{ name: 'Alle', url }];
+  for (const text of [url, `"${url}"`, `=${url}`, `Alle = ${url}`, `Alle: ${url}`, url.replace('https', 'webcal'), `Alle=<${url}>;`]) {
     assert.deepEqual(parseCalendars(text), everyone, text);
   }
-  assert.deepEqual(parseCalendars(`${url}; Papa=; Kids=`).map((c) => c.name), ['Everyone', 'Papa', 'Kids']);
+  assert.deepEqual(parseCalendars(`${url}; Papa=; Kids=`).map((c) => c.name), ['Alle', 'Papa', 'Kids']);
   assert.deepEqual(parseCalendars('someone@group.calendar.google.com'), []);
 });
 test('finds a picture for English and Dutch titles', () => {
   assert.equal(iconFor('Zwemles'), iconFor('Swimming'));
   assert.equal(iconFor('Xyz'), undefined);
+});
+
+test('finds a picture for German titles', () => {
+  for (const [a, b] of [['Geburtstag Kim', 'birthday'], ['Schwimmen', 'swim'], ['Zahnarzt', 'dentist'], ['Kinderarzt', 'doctor'], ['Tierarzt', 'zoo'], ['Müll rausbringen', 'bins'], ['Weihnachten', 'christmas']]) {
+    assert.ok(iconFor(a), a);
+    assert.equal(iconFor(a), iconFor(b), a);
+  }
 });

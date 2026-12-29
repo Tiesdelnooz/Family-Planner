@@ -19,7 +19,7 @@ aside { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 1rem; min-
 header { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 header nav { margin-left: -.6rem; gap: .25rem; }
 /* Wide enough for the longest title, so the arrows stay put while tapping through the weeks. */
-header h1 { min-width: 19.35rem; text-align: center; }
+header h1 { min-width: 21.25rem; text-align: center; text-wrap: balance; }
 nav, .month-head, .month-head div, .dialog-head { display: flex; align-items: center; }
 .month-head, .dialog-head { justify-content: space-between; gap: 1rem; }
 .arrow { width: max(44px, 2.75rem); height: max(44px, 2.75rem); display: grid; place-items: center; border-radius: .75rem; }
@@ -58,6 +58,7 @@ nav, .month-head, .month-head div, .dialog-head { display: flex; align-items: ce
 .event div { overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .event.dim { opacity: .25; }
 .dinner { flex: none; min-height: 5.6rem; border-top: 2px dashed #9aa7b4; padding: .5rem .125rem 0; display: flex; flex-direction: column; }
+.dinner b { font-size: .9rem; }
 .dinner span { overflow-wrap: break-word; }
 .dinner .empty { color: #1d4ed8; }
 
@@ -95,6 +96,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
 }
 @media (max-width: 1150px) and (min-width: 861px) and (orientation: landscape) {
   #planner { grid-template-columns: 17.5rem minmax(0, 1fr); gap: 1rem; padding: 1rem; }
+  header h1 { font-size: 1.4rem; min-width: 18.4rem; }
   .card { padding: .8rem .7rem; }
   #week { gap: .35rem; }
   .day { padding: .2rem; border-width: 3px; }
@@ -103,7 +105,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .event svg { width: 1.25rem; height: 1.25rem; }
 }
 @media (max-width: 600px) {
-  .day { grid-template-columns: 3rem minmax(0, 1fr) 6.4rem; }
+  .day { grid-template-columns: 3rem minmax(0, 1fr) 7.2rem; }
   .event { display: block; }
   .event span { margin: 0 0 .15rem; }
 }
