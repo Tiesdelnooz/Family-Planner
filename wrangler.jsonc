@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "family-planner",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "npm run build" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // No id: the database is created on the first deploy.
+  "d1_databases": [{ "binding": "DB" }],
+  "vars": { "TIME_ZONE": "Europe/Amsterdam" }
+  // Secrets, set in the Cloudflare dashboard and never in this file: FAMILY_PASSWORD, CALENDARS
+}

@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local use. Never commit the copy.
+FAMILY_PASSWORD="choose-a-long-password"
+CALENDARS="Alex=https://calendar.google.com/calendar/ical/EXAMPLE/basic.ics; Everyone=https://calendar.google.com/calendar/ical/EXAMPLE/basic.ics"

@@ -1,0 +1,135 @@
+import { parseCalendars } from './config.js';
+
+const COOKIE = '__Host-session';
+const YEAR = 60 * 60 * 24 * 365;
+const MAX_ATTEMPTS = 10;
+const ATTEMPT_WINDOW = 15 * 60 * 1000;
+
+const json = (body, status = 200, headers = {}) =>
+  Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+
+async function sign(password) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode('family-planner-session-v1'));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+let ready;
+function database(env) {
+  ready ??= env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS dinners (date TEXT PRIMARY KEY, name TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)')
+  ]).catch((error) => { ready = undefined; throw error; });
+  return ready.then(() => env.DB);
+}
+
+async function login(request, env) {
+  const db = await database(env);
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  const now = Date.now();
+  await db.prepare('DELETE FROM login_attempts WHERE at < ?').bind(now - ATTEMPT_WINDOW).run();
+  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ?').bind(ip).first();
+  if (n >= MAX_ATTEMPTS) return json({ error: 'too_many_attempts' }, 429);
+
+  const { password } = await request.json();
+  const token = await sign(env.FAMILY_PASSWORD);
+  if (typeof password !== 'string' || !password || !same(await sign(password), token)) {
+    await db.prepare('INSERT INTO login_attempts (ip, at) VALUES (?, ?)').bind(ip, now).run();
+    return json({ error: 'wrong_password' }, 401);
+  }
+  return json({ ok: true }, 200, {
+    'Set-Cookie': `${COOKIE}=${token}; Path=/; Max-Age=${YEAR}; HttpOnly; Secure; SameSite=Lax`
+  });
+}
+
+async function signedIn(request, env) {
+  const cookie = (request.headers.get('Cookie') || '').split(/;\s*/).find((c) => c.startsWith(COOKIE + '='));
+  return Boolean(cookie) && same(cookie.slice(COOKIE.length + 1), await sign(env.FAMILY_PASSWORD));
+}
+
+async function calendar(index, calendars) {
+  const source = calendars[index];
+  if (!source?.url) return json({ error: 'not_found' }, 404);
+  let upstream;
+  try {
+    upstream = await fetch(source.url, { cf: { cacheTtl: 60 }, signal: AbortSignal.timeout(15000) });
+  } catch {
+    return json({ error: 'calendar_unreachable' }, 502);
+  }
+  if (!upstream.ok) return json({ error: 'calendar_refused', status: upstream.status }, 502);
+  // Passed on unread: long calendars are too much work for the free plan, so the browser reads them.
+  return new Response(upstream.body, {
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' }
+  });
+}
+
+async function api(request, env, path) {
+  const route = `${request.method} ${path}`;
+  if (!env.FAMILY_PASSWORD) return json({ error: 'setup', missing: 'FAMILY_PASSWORD' }, 503);
+  if (request.method !== 'GET' && request.headers.get('Origin') !== new URL(request.url).origin) {
+    return json({ error: 'wrong_origin' }, 403);
+  }
+  if (route === 'POST /api/login') return login(request, env);
+  if (!(await signedIn(request, env))) return json({ error: 'signed_out' }, 401);
+
+  const calendars = parseCalendars(env.CALENDARS);
+  if (route === 'GET /api/config') {
+    return json({
+      timeZone: env.TIME_ZONE || 'Europe/Amsterdam',
+      people: calendars.map(({ name, url }) => ({ name, calendar: Boolean(url) }))
+    });
+  }
+  const cal = route.match(/^GET \/api\/calendar\/(\d+)$/);
+  if (cal) return calendar(Number(cal[1]), calendars);
+
+  const db = await database(env);
+  if (route === 'GET /api/state') {
+    const [dinners, notes] = await db.batch([
+      db.prepare('SELECT date, name FROM dinners'),
+      db.prepare('SELECT text FROM notes WHERE id = 1')
+    ]);
+    return json({
+      dinners: Object.fromEntries(dinners.results.map((d) => [d.date, d.name])),
+      notes: notes.results[0]?.text ?? ''
+    });
+  }
+  const dinner = route.match(/^PUT \/api\/dinner\/(\d{4}-\d{2}-\d{2})$/);
+  if (dinner) {
+    const { name } = await request.json();
+    if (typeof name !== 'string' || name.length > 60) return json({ error: 'invalid' }, 400);
+    await (name.trim()
+      ? db.prepare('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2').bind(dinner[1], name.trim())
+      : db.prepare('DELETE FROM dinners WHERE date = ?').bind(dinner[1])).run();
+    return json({ ok: true });
+  }
+  if (route === 'PUT /api/notes') {
+    const { text } = await request.json();
+    if (typeof text !== 'string' || text.length > 500) return json({ error: 'invalid' }, 400);
+    await db.prepare('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1').bind(text).run();
+    return json({ ok: true });
+  }
+  return json({ error: 'not_found' }, 404);
+}
+
+export default {
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    try {
+      return await api(request, env, pathname);
+    } catch (error) {
+      if (error instanceof SyntaxError) return json({ error: 'invalid' }, 400);
+      console.error(error.message);
+      return json({ error: 'server' }, 500);
+    }
+  }
+};

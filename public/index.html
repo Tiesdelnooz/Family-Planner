@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Family planner</title>
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<form id="login" class="gate" hidden>
+  <h1>Family planner</h1>
+  <label for="password">Family password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button class="primary">Open the planner</button>
+  <p id="login-error" role="alert"></p>
+</form>
+
+<div id="setup" class="gate" hidden>
+  <h1>Almost there</h1>
+  <p>Add the <b>FAMILY_PASSWORD</b> secret in Cloudflare, under Settings, Variables and secrets. Then reload this page.</p>
+</div>
+
+<main id="planner" hidden>
+  <section class="week-side">
+    <header>
+      <h1 id="week-title"></h1>
+      <nav aria-label="Week">
+        <button id="prev-week" class="arrow" aria-label="Previous week"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="today" class="plain">Today</button>
+        <button id="next-week" class="arrow" aria-label="Next week"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </nav>
+      <div id="people"></div>
+    </header>
+    <p id="status" role="status" hidden></p>
+    <div id="week"></div>
+  </section>
+  <aside>
+    <section class="card">
+      <div class="month-head">
+        <h2 id="month-title"></h2>
+        <div>
+          <button id="prev-month" class="arrow" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button id="next-month" class="arrow" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <div class="heads"><b>Mo</b><b>Tu</b><b>We</b><b>Th</b><b>Fr</b><b>Sa</b><b>Su</b></div>
+      <div id="month"></div>
+    </section>
+    <section class="card notes">
+      <h2><label for="notes">Notes</label></h2>
+      <textarea id="notes" maxlength="500" placeholder="Tap to write"></textarea>
+    </section>
+  </aside>
+</main>
+
+<dialog id="dinner" aria-labelledby="dinner-title">
+  <div class="dialog-head"><h2 id="dinner-title"></h2><button class="soft" data-close>Close</button></div>
+  <div id="dishes"></div>
+  <form id="own">
+    <label for="own-dish">Something else</label>
+    <input id="own-dish" maxlength="60" autocomplete="off">
+    <button class="primary">Save</button>
+    <button type="button" class="soft" id="clear-dinner">Clear</button>
+  </form>
+</dialog>
+
+<dialog id="detail" aria-labelledby="detail-title">
+  <h2 id="detail-title"></h2>
+  <p id="detail-when"></p>
+  <p id="detail-where"></p>
+  <div class="dialog-head"><span id="detail-who"></span><button data-close>Close</button></div>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
