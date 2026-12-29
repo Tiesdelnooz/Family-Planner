@@ -80,8 +80,8 @@ function render() {
   const weeks = (monday - (now - weekday(now))) / 7;
   const thursday = monday + 3;
   const weekNo = 1 + Math.floor((thursday - firstOf(date(thursday).getUTCFullYear(), 0)) / 7);
-  const name = { 0: 'This week', 1: 'Next week', '-1': 'Last week' }[weeks] || `Week ${weekNo}`;
-  $('week-title').textContent = `${name}: ${monthOf(monday) === monthOf(sunday) ? date(monday).getUTCDate() : short(monday)} – ${short(sunday)}`;
+  const name = { 0: 'This week: week', 1: 'Next week: week', '-1': 'Last week: week' }[weeks] || 'Week';
+  $('week-title').textContent = `${name} ${weekNo}, ${monthOf(monday) === monthOf(sunday) ? date(monday).getUTCDate() : short(monday)} – ${short(sunday)}`;
 
   $('people').className = only === null ? '' : 'filtered';
   $('people').replaceChildren(...config.people.map((p, i) => el('button', {
@@ -264,7 +264,6 @@ $('notes').addEventListener('input', () => {
 });
 $('prev-week').addEventListener('click', () => go(selected - 7));
 $('next-week').addEventListener('click', () => go(selected + 7));
-$('today').addEventListener('click', () => go(today()));
 const shiftMonth = (by) => go(firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by));
 $('prev-month').addEventListener('click', () => shiftMonth(-1));
 $('next-month').addEventListener('click', () => shiftMonth(1));
