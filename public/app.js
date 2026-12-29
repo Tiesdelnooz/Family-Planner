@@ -91,7 +91,7 @@ function render() {
 
   const messages = [];
   if (offline) messages.push('No connection. Showing the last plan that was loaded.');
-  else if (!config.people.length) messages.push('No calendar yet. Add the CALENDARS secret in Cloudflare, then reload.');
+  else if (!config.people.some((p) => p.calendar)) messages.push('No calendar address found. Check the CALENDARS secret in Cloudflare, then reload.');
   else if (failed.length) messages.push(`Could not load the calendar of ${failed.join(' and ')}. Trying again soon.`);
   if (unsaved) messages.push('Your last change was not saved. Please try again.');
   $('status').hidden = !messages.length;

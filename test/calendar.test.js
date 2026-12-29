@@ -37,6 +37,15 @@ test('reads the calendar setting', () => {
   ]);
   assert.deepEqual(parseCalendars(undefined), []);
 });
+test('never shows a calendar address as a name', () => {
+  const url = 'https://calendar.google.com/calendar/ical/a%40b.test/private-1/basic.ics';
+  const everyone = [{ name: 'Everyone', url }];
+  for (const text of [url, `"${url}"`, `=${url}`, `Everyone = ${url}`, `Everyone: ${url}`, url.replace('https', 'webcal'), `Everyone=<${url}>;`]) {
+    assert.deepEqual(parseCalendars(text), everyone, text);
+  }
+  assert.deepEqual(parseCalendars(`${url}; Papa=; Kids=`).map((c) => c.name), ['Everyone', 'Papa', 'Kids']);
+  assert.deepEqual(parseCalendars('someone@group.calendar.google.com'), []);
+});
 test('finds a picture for English and Dutch titles', () => {
   assert.equal(iconFor('Zwemles'), iconFor('Swimming'));
   assert.equal(iconFor('Xyz'), undefined);
