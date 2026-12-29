@@ -77,11 +77,10 @@ const eventsOn = (n) => events[dayKey(n)] || [];
 
 function render() {
   const now = today(), monday = selected - weekday(selected), sunday = monday + 6;
-  const weeks = (monday - (now - weekday(now))) / 7;
   const thursday = monday + 3;
   const weekNo = 1 + Math.floor((thursday - firstOf(date(thursday).getUTCFullYear(), 0)) / 7);
-  const name = { 0: 'This week: week', 1: 'Next week: week', '-1': 'Last week: week' }[weeks] || 'Week';
-  $('week-title').textContent = `${name} ${weekNo}, ${monthOf(monday) === monthOf(sunday) ? date(monday).getUTCDate() : short(monday)} – ${short(sunday)}`;
+  $('week-title').textContent = `Week ${weekNo}, ${monthOf(monday) === monthOf(sunday) ? date(monday).getUTCDate() : short(monday)} – ${short(sunday)}`;
+  $('current-week').hidden = now >= monday && now <= sunday;
 
   $('people').className = only === null ? '' : 'filtered';
   $('people').replaceChildren(...config.people.map((p, i) => el('button', {
@@ -264,6 +263,7 @@ $('notes').addEventListener('input', () => {
 });
 $('prev-week').addEventListener('click', () => go(selected - 7));
 $('next-week').addEventListener('click', () => go(selected + 7));
+$('current-week').addEventListener('click', () => go(today()));
 const shiftMonth = (by) => go(firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by));
 $('prev-month').addEventListener('click', () => shiftMonth(-1));
 $('next-month').addEventListener('click', () => shiftMonth(1));
