@@ -79,13 +79,6 @@ function faceOf(w) {
   return svg;
 }
 const whoColour = (w) => WHO_COLOURS[w.colour % WHO_COLOURS.length];
-// One colour, or an equal slanted band for each.
-function blend(list) {
-  if (list.length === 1) return whoColour(list[0]);
-  const step = 100 / list.length;
-  return `linear-gradient(105deg, ${list.map((w, i) => `${whoColour(w)} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
-}
-
 class ApiError extends Error {
   constructor(status, body) { super(body.error || 'failed'); this.status = status; this.body = body; }
 }
@@ -119,9 +112,9 @@ function render() {
 
   $('people').className = only === null ? '' : 'filtered';
   $('people').replaceChildren(...config.people.map((p, i) => el('button', {
-    text: p.name, colour: colour(i), 'aria-pressed': String(only === i),
+    colour: colour(i), 'aria-pressed': String(only === i),
     onclick: () => { only = only === i ? null : i; render(); }
-  })));
+  }, initials(i), p.name)));
 
   const messages = [];
   if (offline) messages.push('Keine Verbindung. Du siehst den zuletzt geladenen Plan.');
@@ -131,19 +124,17 @@ function render() {
   $('status').hidden = !messages.length;
   $('status').textContent = messages.join(' ');
 
+  // Today is wider than the other days.
+  $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
   $('week').replaceChildren(...DAYS.map((day, i) => {
-    const n = monday + i, dinner = dinners[dayKey(n)];
-    return el('section', { class: n === now ? 'day now' : 'day', 'aria-label': long(n) },
-      el('h3', { text: day.slice(0, 2) }, el('b', { text: date(n).getUTCDate() })),
+    const n = monday + i, dinner = dinners[dayKey(n)], isToday = n === now;
+    return el('section', { class: isToday ? 'day now' : n < now ? 'day past' : 'day', 'aria-label': long(n) + (isToday ? ', heute' : '') },
+      el('h3', {}, el('b', { class: 'full', text: day }), el('b', { class: 'short', text: day.slice(0, 2) }),
+        el('span', {}, ...(n < now ? [icon(CHECK)] : []), String(date(n).getUTCDate()) + '.', ...(isToday ? [el('i', { text: ' ' + MONTHS[monthOf(n)] })] : []))),
       whoTile(n, day),
-      el('div', { class: 'events' }, ...eventsOn(n).map((e) => {
-        const picture = iconFor(e.title);
-        return el('button', {
-          class: only === null || e.person === only || isFamily(e) ? 'event' : 'event dim', colour: colour(e.person), onclick: () => openDetail(e, n)
-        }, el('span', { text: e.time || 'Ganztags' }, ...(picture ? [icon(picture)] : [])), el('div', { text: e.title }));
-      })),
+      el('div', { class: 'events' }, ...eventsOn(n).map((e) => eventCard(e, n))),
       el('button', { class: 'dinner', 'aria-label': `Abendessen am ${day}: ${dinner || 'Gericht auswählen'}`, onclick: () => openDinner(n) },
-        el('b', { text: 'Abendessen' }), el('span', { class: dinner ? '' : 'empty', text: dinner || '+ Wählen' })));
+        el('span', {}, icon(POT), ...(isToday ? [el('i', { text: 'Abendessen' })] : [])), dish(dinner)));
   }));
 
   const year = date(selected).getUTCFullYear(), month = monthOf(selected);
@@ -163,12 +154,43 @@ function render() {
 const thereOn = (n) => days[dayKey(n)] ?? normals.findLast((x) => x.since <= dayKey(n)).week[weekday(n)];
 function whoTile(n, day) {
   const list = who.filter((w) => thereOn(n).includes(w.id));
-  const tile = el('button', {
-    class: list.length ? 'who' : 'who empty', 'data-count': list.length, onclick: () => openWho(n),
-    'aria-label': `${day}: ${list.map((w) => w.name).join(' und ') || 'auswählen, wer da ist'}`
-  }, ...(list.length ? list.map(faceOf) : ['+ Wer?']));
-  if (list.length) tile.style.background = blend(list);
-  return tile;
+  // Daycare comes first in the day, whoever picks the kids up comes after it, in a smaller band.
+  const first = list.length > 1 ? list.find(isDaycare) : null;
+  const band = (w) => {
+    const node = el('span', { class: 'band' }, faceOf(w));
+    node.style.background = whoColour(w);
+    return node;
+  };
+  const rest = list.filter((w) => w !== first);
+  return el('button', {
+    class: list.length ? first ? 'who then' : 'who' : 'who empty', 'data-count': rest.length, onclick: () => openWho(n),
+    'aria-label': `${day}: ${(first ? first.name + ', danach ' : '') + rest.map((w) => w.name).join(' und ') || 'auswählen, wer da ist'}`
+  }, ...(!list.length ? ['+ Wer?'] : first ? [band(first), el('span', { class: 'after' }, ...rest.map(band))] : rest.map(band)));
+}
+const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
+
+const CHECK = 'M5 12.500l4.500 4.500L19 7.500';
+const POT = 'M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M9 6V4M12 6V3M15 6V4';
+// The first letter in the person's colour, or two when someone else starts with the same one.
+function initials(i) {
+  const start = (p, length) => [...p.name.trim()].slice(0, length).join('');
+  const p = config.people[i], one = start(p, 1).toUpperCase();
+  const shared = config.people.some((x, j) => j !== i && start(x, 1).toUpperCase() === one);
+  return el('span', { class: 'initials', 'aria-hidden': 'true', colour: colour(i), text: shared ? one + start(p, 2).slice(one.length) : one });
+}
+function eventCard(e, n) {
+  const p = config.people[e.person], bright = p?.bright, picture = bright && iconFor(e.title);
+  const time = el('b', { text: e.time || 'Ganztags' });
+  return el('button', {
+    class: `event${bright ? ' bright' : ''}${only === null || e.person === only || isFamily(e) ? '' : ' dim'}`, colour: colour(e.person),
+    'aria-label': `${e.time || 'Ganztags'}, ${e.title}${p ? ', ' + p.name : ''}`, onclick: () => openDetail(e, n)
+  }, el('span', {}, picture ? icon(picture) : time, ...(p ? [initials(e.person)] : [])), ...(picture ? [time] : []), el('div', { text: e.title }));
+}
+// Long words get smaller letters, so they fit beside each other in a narrow day.
+function dish(name) {
+  const node = el('strong', { class: name ? '' : 'empty', text: name || 'Noch offen' });
+  node.style.setProperty('--longest', name ? Math.max(...name.split(/[\s-]+/).map((w) => w.length)) : 6);
+  return node;
 }
 
 let loaded = null; // range of days read from the calendars
@@ -343,6 +365,7 @@ function openForm(kind, item, title) {
 function editProfile(p) {
   openForm('profile', p, 'Neuer Name');
   $('profile-link').value = '';
+  $('profile-bright').checked = Boolean(p?.bright);
   $('profile-link-label').textContent = p?.calendar ? 'Neuer geheimer Kalenderlink (leer lassen, um den jetzigen zu behalten)' : 'Geheimer Kalenderlink (kann auch leer bleiben)';
 }
 function editPerson(w) {
@@ -440,7 +463,7 @@ $('close-normal').addEventListener('click', listSettings);
 $('add-person').addEventListener('click', () => editPerson(null));
 $('profile').addEventListener('submit', (event) => {
   event.preventDefault();
-  change('profile', changing ? 'PUT' : 'POST', { name: $('profile-name').value, url: $('profile-link').value });
+  change('profile', changing ? 'PUT' : 'POST', { name: $('profile-name').value, url: $('profile-link').value, bright: $('profile-bright').checked });
 });
 $('person').addEventListener('submit', (event) => {
   event.preventDefault();

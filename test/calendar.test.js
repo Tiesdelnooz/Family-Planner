@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ICAL from 'ical.js';
 import { assignPerson, expandCalendar } from '../public/calendar.js';
 import { iconFor } from '../public/icons.js';
-import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from '../src/config.js';
+import { brightByName, cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from '../src/config.js';
 
 const text = readFileSync(new URL('./fixtures/family.ics', import.meta.url), 'utf8');
 const read = (from, to) => expandCalendar(ICAL, text, { from, to, timeZone: 'Europe/Amsterdam' });
@@ -77,4 +77,8 @@ test('finds tomorrow in the family time zone, and the weekday', () => {
   assert.equal(tomorrow('Europe/Amsterdam', new Date('2026-12-30T23:01:00Z')), '2027-01-01');
   assert.equal(weekdayOf('2026-12-28'), 0);
   assert.equal(weekdayOf('2027-01-03'), 6);
+});
+
+test('kids and family calendars are bright by name', () => {
+  assert.deepEqual(['Kinder', 'familie', 'Alle', 'Lena', 'Kinderarzt'].map(brightByName), [true, true, true, false, false]);
 });

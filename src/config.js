@@ -16,6 +16,9 @@ export function cleanName(text) {
   return name.length > 20 || /[@/]/.test(name) ? '' : name;
 }
 
+// Calendars of the kids or the whole family are shown in full colour, unless the settings menu says otherwise.
+export const brightByName = (name) => /^(alle|everyone|family|iedereen|familie|gezin|allemaal|samen|kinder|kind|kids|kinderen)$/i.test(name);
+
 // The first colour nobody in the list has.
 export function freeColour(list) {
   let colour = 0;
