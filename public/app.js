@@ -1,7 +1,7 @@
 import ICAL from './vendor/ical.js';
 import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { iconFor } from './icons.js';
-import { WHO } from './who.js';
+import { FACES, WHO_COLOURS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
@@ -14,6 +14,7 @@ let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
 let days = {};            // day -> who the kids are with
+let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
 let failed = [];          // people whose calendar did not load
 let offline = false;
 let unsaved = false;
@@ -30,7 +31,7 @@ const monthOf = (n) => date(n).getUTCMonth();
 const short = (n) => `${date(n).getUTCDate()}.\u00a0${MONTHS[monthOf(n)].slice(0, 3)}`;
 const long = (n) => `${DAYS[weekday(n)]}, ${date(n).getUTCDate()}. ${MONTHS[monthOf(n)]}`;
 const firstOf = (year, month) => Date.UTC(year, month, 1) / 86400000;
-const colour = (person) => COLOURS[person % COLOURS.length];
+const colour = (person) => COLOURS[(config.people[person]?.colour ?? person) % COLOURS.length];
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -64,11 +65,24 @@ function face(shapes) {
   svg.setAttribute('class', 'face');
   return svg;
 }
+// Their photo, else a drawn face, else the first letter.
+function faceOf(w) {
+  if (w.photo) return el('img', { class: 'face', alt: '', src: `/api/who/${w.id}/photo?v=${w.photo}` });
+  const shapes = FACES[w.id];
+  if (shapes) return face(shapes);
+  const svg = face([]);
+  const letter = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  for (const [k, v] of Object.entries({ x: 32, y: 44, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#17212b', stroke: 'none' })) letter.setAttribute(k, v);
+  letter.textContent = [...w.name.trim().toUpperCase()][0] ?? '?';
+  svg.append(letter);
+  return svg;
+}
+const whoColour = (w) => WHO_COLOURS[w.colour % WHO_COLOURS.length];
 // One colour, or an equal slanted band for each.
 function blend(list) {
-  if (list.length === 1) return list[0].colour;
+  if (list.length === 1) return whoColour(list[0]);
   const step = 100 / list.length;
-  return `linear-gradient(105deg, ${list.map((w, i) => `${w.colour} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
+  return `linear-gradient(105deg, ${list.map((w, i) => `${whoColour(w)} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
 }
 
 class ApiError extends Error {
@@ -110,7 +124,7 @@ function render() {
 
   const messages = [];
   if (offline) messages.push('Keine Verbindung. Du siehst den zuletzt geladenen Plan.');
-  else if (!config.people.some((p) => p.calendar)) messages.push('Keine Kalenderadresse gefunden. Prüfe das Secret CALENDARS in Cloudflare und lade die Seite neu.');
+  else if (!config.people.some((p) => p.calendar)) messages.push('Noch kein Kalender verbunden. Tippe oben rechts auf die Einstellungen.');
   else if (failed.length) messages.push(`Kalender von ${failed.join(' und ')} konnte nicht geladen werden. Neuer Versuch in Kürze.`);
   if (unsaved) messages.push('Deine letzte Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.');
   $('status').hidden = !messages.length;
@@ -136,7 +150,7 @@ function render() {
   const first = firstOf(year, month), start = first - weekday(first);
   const count = Math.ceil((firstOf(year, month + 1) - start) / 7) * 7;
   // A dot marks what the whole family does. With no family calendar, it marks any event.
-  const hasFamily = config.people.some((_, i) => isFamily({ person: i }));
+  const hasFamily = config.people.some((p, i) => p.calendar && isFamily({ person: i }));
   $('month').replaceChildren(...Array.from({ length: count }, (_, i) => {
     const n = start + i;
     const classes = [monthOf(n) !== month && 'out', n >= monday && n <= sunday && 'in-week', n === now && 'now',
@@ -146,11 +160,11 @@ function render() {
 }
 
 function whoTile(n, day) {
-  const list = WHO.filter((w) => days[dayKey(n)]?.includes(w.id));
+  const list = who.filter((w) => days[dayKey(n)]?.includes(w.id));
   const tile = el('button', {
     class: list.length ? 'who' : 'who empty', 'data-count': list.length, onclick: () => openWho(n),
     'aria-label': `${day}: ${list.map((w) => w.name).join(' und ') || 'auswählen, wer da ist'}`
-  }, ...(list.length ? list.map((w) => face(w.face)) : ['+ Wer?']));
+  }, ...(list.length ? list.map(faceOf) : ['+ Wer?']));
   if (list.length) tile.style.background = blend(list);
   return tile;
 }
@@ -185,7 +199,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, who, notes: $('notes').value }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -193,7 +207,7 @@ async function refreshCalendars() {
   const missing = [];
   await Promise.all(config.people.map(async (p, i) => {
     if (!p.calendar) return;
-    try { files.set(i, await api('calendar/' + i)); } catch (error) {
+    try { files.set(i, await api(`profiles/${p.id}/calendar`)); } catch (error) {
       if (error.status === 401) throw error;
       missing.push(p.name);
     }
@@ -208,6 +222,7 @@ let lastSave = Promise.resolve();
 async function refreshState() {
   const before = saving;
   const state = await api('state');
+  who = state.who;
   if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
   dinners = state.dinners;
   days = state.days ?? {};
@@ -260,18 +275,96 @@ function openDetail(e, n) {
 function openWho(n) {
   const day = dayKey(n);
   $('who-title').textContent = `Wer ist am ${DAYS[weekday(n)]} da?`;
-  $('who-list').replaceChildren(...WHO.map((w) => {
+  $('who-list').replaceChildren(...who.map((w) => {
     const box = el('input', { type: 'checkbox', id: 'who-' + w.id });
     box.checked = Boolean(days[day]?.includes(w.id));
     box.addEventListener('change', () => {
-      const who = WHO.map((x) => x.id).filter((id) => $('who-' + id).checked);
-      if (who.length) days[day] = who; else delete days[day];
+      const there = who.map((x) => x.id).filter((id) => $('who-' + id)?.checked);
+      if (there.length) days[day] = there; else delete days[day];
       render();
-      save('day/' + day, { who });
+      save('day/' + day, { who: there });
     });
-    return el('label', { colour: w.colour }, face(w.face), el('b', { text: w.name }), box);
+    return el('label', { colour: whoColour(w) }, faceOf(w), el('b', { text: w.name }), box);
   }));
   $('who').showModal();
+}
+
+// The settings menu: a list, with one form for a name tag and one for a person on the day tiles.
+let changing = null; // the tag or person in the open form, or null for a new one
+let photo;           // undefined: unchanged, '': removed, or the picture being placed
+function listSettings() {
+  $('settings-list').hidden = false;
+  $('profile').hidden = $('person').hidden = true;
+  $('profile-link').value = '';
+  $('profiles').replaceChildren(...config.people.map((p, i) => el('button', { colour: colour(i), onclick: () => editProfile(p) },
+    el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' }))));
+  $('persons').replaceChildren(...who.map((w) => el('button', { colour: whoColour(w), onclick: () => editPerson(w) }, faceOf(w), el('b', { text: w.name }))));
+}
+function openForm(kind, item, title) {
+  changing = item;
+  $('settings-list').hidden = true;
+  $(kind).hidden = false;
+  $(kind + '-title').textContent = item ? `${item.name} ändern` : title;
+  $(kind + '-name').value = item?.name ?? '';
+  $(kind + '-error').textContent = '';
+  const remove = $('remove-' + kind);
+  remove.hidden = !item;
+  remove.className = 'danger';
+  remove.textContent = 'Entfernen';
+}
+function editProfile(p) {
+  openForm('profile', p, 'Neuer Name');
+  $('profile-link').value = '';
+  $('profile-link-label').textContent = p?.calendar ? 'Neuer geheimer Kalenderlink (leer lassen, um den jetzigen zu behalten)' : 'Geheimer Kalenderlink (kann auch leer bleiben)';
+}
+function editPerson(w) {
+  openForm('person', w, 'Neue Person');
+  $('photo').style.setProperty('--c', w ? whoColour(w) : '#eef1f4');
+  photo = undefined;
+  showPhoto();
+}
+function showPhoto() {
+  $('photo-canvas').hidden = $('photo-zoom-label').hidden = !photo;
+  $('photo-now').hidden = Boolean(photo);
+  $('photo-now').replaceChildren(faceOf({ id: '', name: $('person-name').value, ...changing, ...(photo === '' && { photo: 0 }) }));
+  $('remove-photo').hidden = !(photo || (photo === undefined && changing?.photo));
+  if (photo) drawPhoto();
+}
+// Keeps the round part filled, wherever the photo is moved.
+function drawPhoto() {
+  const { image, zoom } = photo, size = 320;
+  const scale = zoom * size / Math.min(image.width, image.height), half = size / 2 / scale;
+  photo.x = Math.min(Math.max(photo.x, half), image.width - half);
+  photo.y = Math.min(Math.max(photo.y, half), image.height - half);
+  photo.scale = scale;
+  const canvas = $('photo-canvas').getContext('2d');
+  canvas.fillStyle = '#fff';
+  canvas.fillRect(0, 0, size, size);
+  canvas.drawImage(image, photo.x - half, photo.y - half, half * 2, half * 2, 0, 0, size, size);
+}
+const SETTINGS_ERRORS = {
+  bad_name: 'Dieser Name geht nicht. Nimm höchstens 20 Zeichen, ohne / und @.',
+  bad_link: 'Unter diesem Link wurde kein Kalender gefunden. Kopiere ihn bitte noch einmal.',
+  bad_photo: 'Dieses Foto geht nicht. Nimm bitte ein anderes.',
+  same_name: 'Diesen Namen gibt es schon.',
+  same_link: 'Dieser Link gehört schon zu einem anderen Namen.',
+  too_many: 'Mehr passen nicht. Entferne zuerst jemanden.',
+  not_found: 'Diesen Namen gibt es nicht mehr.'
+};
+async function change(kind, method, body) {
+  const buttons = $(kind).querySelectorAll('button');
+  for (const b of buttons) b.disabled = true;
+  $(kind + '-error').textContent = '';
+  try {
+    await api((kind === 'profile' ? 'profiles' : 'who') + (changing ? '/' + changing.id : ''), method, body);
+    await refresh(kind === 'profile');
+    listSettings();
+  } catch (error) {
+    if (gate(error)) $('settings').close();
+    $(kind + '-error').textContent = SETTINGS_ERRORS[error.body?.error] || 'Das hat nicht geklappt. Versuche es noch einmal.';
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
 }
 function openDinner(n) {
   editing = n;
@@ -309,6 +402,59 @@ $('own').addEventListener('submit', (event) => {
   const name = $('own-dish').value.trim();
   if (name) setDinner(name);
 });
+$('open-settings').addEventListener('click', () => { listSettings(); $('settings').showModal(); });
+$('add-profile').addEventListener('click', () => editProfile(null));
+$('add-person').addEventListener('click', () => editPerson(null));
+$('profile').addEventListener('submit', (event) => {
+  event.preventDefault();
+  change('profile', changing ? 'PUT' : 'POST', { name: $('profile-name').value, url: $('profile-link').value });
+});
+$('person').addEventListener('submit', (event) => {
+  event.preventDefault();
+  change('person', changing ? 'PUT' : 'POST', {
+    name: $('person-name').value, photo: photo ? $('photo-canvas').toDataURL('image/jpeg', .85).split(',')[1] : photo
+  });
+});
+for (const kind of ['profile', 'person']) {
+  $('cancel-' + kind).addEventListener('click', listSettings);
+  $('remove-' + kind).addEventListener('click', () => {
+    const button = $('remove-' + kind);
+    if (button.className === 'danger sure') change(kind, 'DELETE');
+    else { button.className = 'danger sure'; button.textContent = 'Wirklich entfernen?'; }
+  });
+}
+$('person-name').addEventListener('input', () => { if (!photo) showPhoto(); });
+$('choose-photo').addEventListener('click', () => $('photo-file').click());
+$('photo-file').addEventListener('change', async () => {
+  const [file] = $('photo-file').files, open = changing;
+  $('photo-file').value = '';
+  if (!file) return;
+  $('person-error').textContent = '';
+  try {
+    const image = await createImageBitmap(file);
+    if ($('person').hidden || changing !== open) return; // closed meanwhile
+    // Faces are mostly in the upper part of an upright photo.
+    photo = { image, zoom: 1, x: image.width / 2, y: image.height * .4 };
+    $('photo-zoom').value = 1;
+    showPhoto();
+  } catch { $('person-error').textContent = SETTINGS_ERRORS.bad_photo; }
+});
+$('remove-photo').addEventListener('click', () => { photo = photo && changing?.photo ? undefined : ''; showPhoto(); });
+$('photo-zoom').addEventListener('input', () => { photo.zoom = Number($('photo-zoom').value); drawPhoto(); });
+let held = null; // where the finger last was
+$('photo-canvas').addEventListener('pointerdown', (event) => {
+  $('photo-canvas').setPointerCapture(event.pointerId);
+  held = [event.clientX, event.clientY];
+});
+$('photo-canvas').addEventListener('lostpointercapture', () => { held = null; });
+$('photo-canvas').addEventListener('pointermove', (event) => {
+  if (!held || !photo) return;
+  const perPixel = 320 / $('photo-canvas').clientWidth / photo.scale;
+  photo.x -= (event.clientX - held[0]) * perPixel;
+  photo.y -= (event.clientY - held[1]) * perPixel;
+  held = [event.clientX, event.clientY];
+  drawPhoto();
+});
 $('clear-dinner').addEventListener('click', () => setDinner(''));
 $('notes').addEventListener('input', () => {
   clearTimeout(notesTimer);
@@ -322,14 +468,14 @@ $('prev-month').addEventListener('click', () => shiftMonth(-1));
 $('next-month').addEventListener('click', () => shiftMonth(1));
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog || event.target.closest('[data-close]')) dialog.close();
+    if ((event.target === dialog && dialog.id !== 'settings') || event.target.closest('[data-close]')) dialog.close();
   });
 }
 
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, days = {} } = seen);
+    ({ config, events, dinners, days = {}, who = who } = seen);
     $('notes').value = seen.notes;
     selected = lastToday = today();
     show('planner');

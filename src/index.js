@@ -1,12 +1,12 @@
 import { DurableObject } from 'cloudflare:workers';
-import { parseCalendars } from './config.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes } from './config.js';
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
-
-const WHO = ['mama', 'papa', 'kita'];
+const MAX_PROFILES = 8;
+const MAX_WHO = 6;
 
 const json = (body, status = 200, headers = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -25,7 +25,7 @@ function same(a, b) {
   return diff === 0;
 }
 
-// Keeps dinners, whose day it is, notes and failed logins. There is one store for the whole family.
+// Keeps dinners, whose day it is, notes, name tags with their calendar address, people with their photo and failed logins. There is one store for the whole family.
 export class FamilyStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -34,11 +34,25 @@ export class FamilyStore extends DurableObject {
       CREATE TABLE IF NOT EXISTS dinners (date TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, who TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL, colour INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
+      CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS who (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, name TEXT NOT NULL, colour INTEGER NOT NULL, photo TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     `);
+    if (!this.has('who')) {
+      this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
+      this.set('who');
+    }
+  }
+  has(setting) {
+    return this.sql.exec('SELECT 1 FROM settings WHERE name = ?', setting).toArray().length > 0;
+  }
+  set(setting) {
+    this.sql.exec("INSERT INTO settings (name, value) VALUES (?, '1')", setting);
   }
   state() {
     return {
+      who: this.who(),
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
       days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who.split(',')])),
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
@@ -48,12 +62,66 @@ export class FamilyStore extends DurableObject {
     if (name) this.sql.exec('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2', date, name);
     else this.sql.exec('DELETE FROM dinners WHERE date = ?', date);
   }
-  setDay(date, who) {
+  // photo is the version of the photo, or 0 without one.
+  who() {
+    return this.sql.exec("SELECT id, name, colour, CASE photo WHEN '' THEN 0 ELSE rev END AS photo FROM who ORDER BY seq").toArray();
+  }
+  photo(id) {
+    return this.sql.exec('SELECT photo FROM who WHERE id = ?', id).toArray()[0]?.photo;
+  }
+  // Days keep the id of a removed person. It is never used again, so nobody else shows up there.
+  changeWho(action, id, name, photo) {
+    const list = this.who();
+    if (action !== 'add' && !list.some((w) => w.id === id)) return 'not_found';
+    if (action === 'remove') {
+      this.sql.exec('DELETE FROM who WHERE id = ?', id);
+      return '';
+    }
+    if (action === 'add' && list.length >= MAX_WHO) return 'too_many';
+    if (list.some((w) => w.id !== id && w.name.toLowerCase() === name.toLowerCase())) return 'same_name';
+    if (action === 'add') {
+      const { seq } = this.sql.exec('INSERT INTO who (name, colour, photo) VALUES (?, ?, ?) RETURNING seq', name, freeColour(list), photo ?? '').one();
+      this.sql.exec("UPDATE who SET id = 'p' || seq WHERE seq = ?", seq);
+    } else {
+      this.sql.exec('UPDATE who SET name = ?1, photo = COALESCE(?2, photo), rev = rev + (?2 IS NOT NULL) WHERE id = ?3', name, photo ?? null, id);
+    }
+    return '';
+  }
+  setDay(date, wanted) {
+    const who = this.who().map((w) => w.id).filter((id) => wanted.includes(id));
     if (who.length) this.sql.exec('INSERT INTO days (date, who) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET who = ?2', date, who.join(','));
     else this.sql.exec('DELETE FROM days WHERE date = ?', date);
   }
   setNotes(text) {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
+  }
+  // The CALENDARS secret counts until the first change in the settings menu. After that, only this table does.
+  profiles(secret) {
+    if (this.has('own_profiles')) {
+      return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY id').toArray();
+    }
+    return parseCalendars(secret).map((p, i) => ({ id: i + 1, ...p, colour: i, rev: 1 }));
+  }
+  changeProfile(secret, action, id, name, url) {
+    const list = this.profiles(secret);
+    const old = list.find((p) => p.id === id);
+    if (action !== 'add' && !old) return 'not_found';
+    if (action === 'add' && list.length >= MAX_PROFILES) return 'too_many';
+    const others = list.filter((p) => p !== old);
+    if (action !== 'remove') {
+      if (others.some((p) => p.name.toLowerCase() === name.toLowerCase())) return 'same_name';
+      if (url && others.some((p) => p.url === url)) return 'same_link';
+    }
+    this.ctx.storage.transactionSync(() => {
+      if (!this.has('own_profiles')) {
+        for (const p of list) this.sql.exec('INSERT INTO profiles (id, name, url, colour) VALUES (?, ?, ?, ?)', p.id, p.name, p.url, p.colour);
+        this.set('own_profiles');
+      }
+      if (action === 'remove') this.sql.exec('DELETE FROM profiles WHERE id = ?', id);
+      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, id);
+      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', freeColour(list));
+    });
+    return '';
   }
   mayTry(ip) {
     this.sql.exec('DELETE FROM login_attempts WHERE at < ?', Date.now() - ATTEMPT_WINDOW);
@@ -85,8 +153,7 @@ async function signedIn(request, env) {
   return Boolean(cookie) && same(cookie.slice(COOKIE.length + 1), await sign(env.FAMILY_PASSWORD));
 }
 
-async function calendar(index, calendars) {
-  const source = calendars[index];
+async function calendar(source) {
   if (!source?.url) return json({ error: 'not_found' }, 404);
   let upstream;
   try {
@@ -101,6 +168,52 @@ async function calendar(index, calendars) {
   });
 }
 
+// Reads only the first bytes, to tell a calendar from any other page.
+async function isCalendar(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok || !res.body) return false;
+    const reader = res.body.getReader();
+    const { value } = await reader.read();
+    await reader.cancel();
+    return new TextDecoder().decode(value).trimStart().startsWith('BEGIN:VCALENDAR');
+  } catch {
+    return false;
+  }
+}
+
+// Changes a name tag. Addresses go in, but are never sent back.
+async function changeProfile(request, env, action, id) {
+  let name, url;
+  if (action !== 'remove') {
+    const body = await request.json();
+    if (typeof body.name !== 'string' || !['string', 'undefined'].includes(typeof body.url)) return json({ error: 'invalid' }, 400);
+    name = cleanName(body.name);
+    if (!name) return json({ error: 'bad_name' }, 400);
+    if (body.url?.trim()) {
+      url = cleanAddress(body.url);
+      if (!url || !(await isCalendar(url))) return json({ error: 'bad_link' }, 400);
+    }
+  }
+  const error = await store(env).changeProfile(env.CALENDARS, action, id, name, url);
+  return result(error);
+}
+const result = (error) => (error ? json({ error }, error === 'not_found' ? 404 : 409) : json({ ok: true }));
+
+// Changes a person for the day tiles. Without a photo field the photo stays, an empty one removes it.
+async function changeWho(request, env, action, id) {
+  let name, photo;
+  if (action !== 'remove') {
+    const body = await request.json();
+    if (typeof body.name !== 'string') return json({ error: 'invalid' }, 400);
+    name = cleanName(body.name);
+    if (!name) return json({ error: 'bad_name' }, 400);
+    photo = body.photo;
+    if (photo !== undefined && photo !== '' && !photoBytes(photo)) return json({ error: 'bad_photo' }, 400);
+  }
+  return result(await store(env).changeWho(action, id, name, photo));
+}
+
 async function api(request, env, path) {
   const route = `${request.method} ${path}`;
   if (!env.FAMILY_PASSWORD) return json({ error: 'setup', missing: 'FAMILY_PASSWORD' }, 503);
@@ -110,15 +223,35 @@ async function api(request, env, path) {
   if (route === 'POST /api/login') return login(request, env);
   if (!(await signedIn(request, env))) return json({ error: 'signed_out' }, 401);
 
-  const calendars = parseCalendars(env.CALENDARS);
   if (route === 'GET /api/config') {
     return json({
       timeZone: env.TIME_ZONE || 'Europe/Amsterdam',
-      people: calendars.map(({ name, url }) => ({ name, calendar: Boolean(url) }))
+      people: (await store(env).profiles(env.CALENDARS)).map(({ id, name, url, colour, rev }) => ({ id, name, calendar: Boolean(url), colour, rev }))
     });
   }
+  // By place in the list: for pages that were opened before tags had an id.
   const cal = route.match(/^GET \/api\/calendar\/(\d+)$/);
-  if (cal) return calendar(Number(cal[1]), calendars);
+  if (cal) return calendar((await store(env).profiles(env.CALENDARS))[Number(cal[1])]);
+  const profile = path.match(/^\/api\/profiles\/(\d+)(\/calendar)?$/);
+  if (profile) {
+    const id = Number(profile[1]);
+    if (profile[2] && request.method === 'GET') return calendar((await store(env).profiles(env.CALENDARS)).find((p) => p.id === id));
+    if (!profile[2] && request.method === 'PUT') return changeProfile(request, env, 'edit', id);
+    if (!profile[2] && request.method === 'DELETE') return changeProfile(request, env, 'remove', id);
+  }
+  if (route === 'POST /api/profiles') return changeProfile(request, env, 'add');
+
+  const person = path.match(/^\/api\/who\/(\w+)(\/photo)?$/);
+  if (person) {
+    if (person[2] && request.method === 'GET') {
+      const bytes = photoBytes(await store(env).photo(person[1]));
+      if (!bytes) return json({ error: 'not_found' }, 404);
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
+    }
+    if (!person[2] && request.method === 'PUT') return changeWho(request, env, 'edit', person[1]);
+    if (!person[2] && request.method === 'DELETE') return changeWho(request, env, 'remove', person[1]);
+  }
+  if (route === 'POST /api/who') return changeWho(request, env, 'add');
 
   if (route === 'GET /api/state') return json(await store(env).state());
   const dinner = route.match(/^PUT \/api\/dinner\/(\d{4}-\d{2}-\d{2})$/);
@@ -131,8 +264,8 @@ async function api(request, env, path) {
   const day = route.match(/^PUT \/api\/day\/(\d{4}-\d{2}-\d{2})$/);
   if (day) {
     const { who } = await request.json();
-    if (!Array.isArray(who) || who.some((w) => !WHO.includes(w))) return json({ error: 'invalid' }, 400);
-    await store(env).setDay(day[1], WHO.filter((w) => who.includes(w)));
+    if (!Array.isArray(who) || who.some((w) => typeof w !== 'string')) return json({ error: 'invalid' }, 400);
+    await store(env).setDay(day[1], who);
     return json({ ok: true });
   }
   if (route === 'PUT /api/notes') {

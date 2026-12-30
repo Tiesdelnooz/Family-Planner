@@ -1,8 +1,8 @@
 # Family planner
 
-A family calendar for a tablet on the wall, and for phones and laptops. It shows the month next to the week, who the kids are with, what's for dinner, and short notes. Events come from Google Calendar. Dinners and notes are saved by the planner itself.
+A family calendar for a tablet on the wall, and for phones and laptops. It shows the month next to the week, who the kids are with, what's for dinner, and short notes. Events come from Google Calendar. Dinners, notes and people are saved by the planner itself.
 
-This repository holds no family data. Names, calendar links and the password are secrets in Cloudflare.
+This repository holds no family data. The password is a secret in Cloudflare. Names and calendar links are too, until you change them in the planner's settings menu, which keeps them in the planner's own storage.
 
 ## Go live
 
@@ -19,7 +19,9 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 
 ## How names and colours work
 
-- Each name in `CALENDARS` gets a colour, in this order: blue, orange, green, purple, pink, teal.
+- The settings button at the top right adds, renames and removes names, and changes their calendar links. After the first change there, the planner no longer reads `CALENDARS`. A saved link is never shown again.
+- The same menu manages the people on the day tiles, each with an optional photo. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
+- Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
 - The planner's own text is in German. Events keep the language they were written in.
 - Events of someone called Alle, Everyone, Family, Iedereen or Gezin get a dot in the month and stay visible when you tap one person.
