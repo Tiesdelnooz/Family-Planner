@@ -8,6 +8,11 @@
   // Created together with the Worker, so the first deploy needs no extra rights or steps.
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "FamilyStore" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FamilyStore"] }],
-  "vars": { "TIME_ZONE": "Europe/Amsterdam" }
+  "vars": { "TIME_ZONE": "Europe/Amsterdam" },
+  // Trial copies for pull requests. They get their own empty storage and no password, so no family data.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "FamilyStore" }] },
+    "vars": { "TIME_ZONE": "Europe/Amsterdam" }
+  }
   // Secrets, set in the Cloudflare dashboard and never in this file: FAMILY_PASSWORD, CALENDARS
 }
