@@ -23,6 +23,9 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 - The same menu manages the people on the day tiles, each with an optional photo. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
 - *Normale Woche* in that menu sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Wie in der normalen Woche* in a day's menu lets that day follow the normal week again.
 - Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal.
+- Every event looks the same. Only the small circle with the person's initial has their colour.
+- Today's name has the colour of whoever is there, or a calm blue-green when nobody is chosen.
+- On a day with Kita and someone else, Kita comes first. All faces on a day have the same size.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
 - The planner's own text is in German. Events keep the language they were written in.
 - Events of someone called Alle, Everyone, Family, Iedereen or Gezin get a dot in the month and stay visible when you tap one person.
