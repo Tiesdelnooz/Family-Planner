@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { brightByName, cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
@@ -40,8 +40,6 @@ export class FamilyStore extends DurableObject {
       CREATE TABLE IF NOT EXISTS normal_weeks (since TEXT PRIMARY KEY, week TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     `);
-    // Whether its events are shown in full colour. Empty: decided by the name.
-    if (!this.sql.exec('PRAGMA table_info(profiles)').toArray().some((c) => c.name === 'bright')) this.sql.exec('ALTER TABLE profiles ADD COLUMN bright INTEGER');
     // The first version kept a single week for all dates.
     this.sql.exec("INSERT INTO normal_weeks (since, week) SELECT '0000-01-01', value FROM settings WHERE name = 'normal_week' AND NOT EXISTS (SELECT 1 FROM normal_weeks)");
     if (!this.has('who')) {
@@ -124,12 +122,11 @@ export class FamilyStore extends DurableObject {
   // The CALENDARS secret counts until the first change in the settings menu. After that, only this table does.
   profiles(secret) {
     if (this.has('own_profiles')) {
-      return this.sql.exec('SELECT id, name, url, colour, rev, bright FROM profiles ORDER BY id').toArray()
-        .map((p) => ({ ...p, bright: p.bright === null ? brightByName(p.name) : Boolean(p.bright) }));
+      return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY id').toArray();
     }
-    return parseCalendars(secret).map((p, i) => ({ id: i + 1, ...p, colour: i, rev: 1, bright: brightByName(p.name) }));
+    return parseCalendars(secret).map((p, i) => ({ id: i + 1, ...p, colour: i, rev: 1 }));
   }
-  changeProfile(secret, action, id, name, url, bright) {
+  changeProfile(secret, action, id, name, url) {
     const list = this.profiles(secret);
     const old = list.find((p) => p.id === id);
     if (action !== 'add' && !old) return 'not_found';
@@ -145,8 +142,8 @@ export class FamilyStore extends DurableObject {
         this.set('own_profiles');
       }
       if (action === 'remove') this.sql.exec('DELETE FROM profiles WHERE id = ?', id);
-      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?1, url = ?2, bright = COALESCE(?3, bright), rev = rev + 1 WHERE id = ?4', name, url ?? old.url, bright ?? null, id);
-      else this.sql.exec('INSERT INTO profiles (name, url, colour, bright) VALUES (?, ?, ?, ?)', name, url ?? '', freeColour(list), bright ?? null);
+      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, id);
+      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', freeColour(list));
     });
     return '';
   }
@@ -211,19 +208,18 @@ async function isCalendar(url) {
 
 // Changes a name tag. Addresses go in, but are never sent back.
 async function changeProfile(request, env, action, id) {
-  let name, url, bright;
+  let name, url;
   if (action !== 'remove') {
     const body = await request.json();
-    if (typeof body.name !== 'string' || !['string', 'undefined'].includes(typeof body.url) || !['boolean', 'undefined'].includes(typeof body.bright)) return json({ error: 'invalid' }, 400);
+    if (typeof body.name !== 'string' || !['string', 'undefined'].includes(typeof body.url)) return json({ error: 'invalid' }, 400);
     name = cleanName(body.name);
     if (!name) return json({ error: 'bad_name' }, 400);
-    if (body.bright !== undefined) bright = Number(body.bright);
     if (body.url?.trim()) {
       url = cleanAddress(body.url);
       if (!url || !(await isCalendar(url))) return json({ error: 'bad_link' }, 400);
     }
   }
-  const error = await store(env).changeProfile(env.CALENDARS, action, id, name, url, bright);
+  const error = await store(env).changeProfile(env.CALENDARS, action, id, name, url);
   return result(error);
 }
 const result = (error) => (error ? json({ error }, error === 'not_found' ? 404 : 409) : json({ ok: true }));
@@ -256,7 +252,7 @@ async function api(request, env, path) {
   if (route === 'GET /api/config') {
     return json({
       timeZone: env.TIME_ZONE || 'Europe/Amsterdam',
-      people: (await store(env).profiles(env.CALENDARS)).map(({ id, name, url, colour, rev, bright }) => ({ id, name, calendar: Boolean(url), colour, rev, bright }))
+      people: (await store(env).profiles(env.CALENDARS)).map(({ id, name, url, colour, rev }) => ({ id, name, calendar: Boolean(url), colour, rev }))
     });
   }
   // By place in the list: for pages that were opened before tags had an id.

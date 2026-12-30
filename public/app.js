@@ -132,7 +132,7 @@ function render() {
       el('h3', {}, el('b', { class: 'full', text: day }), el('b', { class: 'short', text: day.slice(0, 2) }),
         el('span', {}, ...(n < now ? [icon(CHECK)] : []), String(date(n).getUTCDate()) + '.', ...(isToday ? [el('i', { text: ' ' + MONTHS[monthOf(n)] })] : []))),
       whoTile(n, day),
-      el('div', { class: 'events' }, ...eventsOn(n).map((e) => eventCard(e, n))),
+      el('div', { class: 'events' }, ...eventsOn(n).map((e) => eventCard(e, n, isToday))),
       el('button', { class: 'dinner', 'aria-label': `Abendessen am ${day}: ${dinner || 'Gericht auswählen'}`, onclick: () => openDinner(n) },
         el('span', {}, icon(POT), ...(isToday ? [el('i', { text: 'Abendessen' })] : [])), dish(dinner)));
   }));
@@ -178,13 +178,13 @@ function initials(i) {
   const shared = config.people.some((x, j) => j !== i && start(x, 1).toUpperCase() === one);
   return el('span', { class: 'initials', 'aria-hidden': 'true', colour: colour(i), text: shared ? one + start(p, 2).slice(one.length) : one });
 }
-function eventCard(e, n) {
-  const p = config.people[e.person], bright = p?.bright, picture = bright && iconFor(e.title);
-  const time = el('b', { text: e.time || 'Ganztags' });
+// Only the small circle has the person's colour. There is room for a picture today, not in the narrow days.
+function eventCard(e, n, isToday) {
+  const p = config.people[e.person], picture = isToday && iconFor(e.title);
   return el('button', {
-    class: `event${bright ? ' bright' : ''}${only === null || e.person === only || isFamily(e) ? '' : ' dim'}`, colour: colour(e.person),
+    class: only === null || e.person === only || isFamily(e) ? 'event' : 'event dim',
     'aria-label': `${e.time || 'Ganztags'}, ${e.title}${p ? ', ' + p.name : ''}`, onclick: () => openDetail(e, n)
-  }, el('span', {}, picture ? icon(picture) : time, ...(p ? [initials(e.person)] : [])), ...(picture ? [time] : []), el('div', { text: e.title }));
+  }, el('span', {}, el('b', { class: e.time ? '' : 'all-day', text: e.time || 'Ganztags' }), ...(picture ? [icon(picture)] : []), ...(p ? [initials(e.person)] : [])), el('div', { text: e.title }));
 }
 // Long words get smaller letters, so they fit beside each other in a narrow day.
 function dish(name) {
@@ -365,7 +365,6 @@ function openForm(kind, item, title) {
 function editProfile(p) {
   openForm('profile', p, 'Neuer Name');
   $('profile-link').value = '';
-  $('profile-bright').checked = Boolean(p?.bright);
   $('profile-link-label').textContent = p?.calendar ? 'Neuer geheimer Kalenderlink (leer lassen, um den jetzigen zu behalten)' : 'Geheimer Kalenderlink (kann auch leer bleiben)';
 }
 function editPerson(w) {
@@ -463,7 +462,7 @@ $('close-normal').addEventListener('click', listSettings);
 $('add-person').addEventListener('click', () => editPerson(null));
 $('profile').addEventListener('submit', (event) => {
   event.preventDefault();
-  change('profile', changing ? 'PUT' : 'POST', { name: $('profile-name').value, url: $('profile-link').value, bright: $('profile-bright').checked });
+  change('profile', changing ? 'PUT' : 'POST', { name: $('profile-name').value, url: $('profile-link').value });
 });
 $('person').addEventListener('submit', (event) => {
   event.preventDefault();

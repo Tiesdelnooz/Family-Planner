@@ -93,16 +93,15 @@ aside .card:first-child { flex: 1; display: flex; flex-direction: column; min-he
 
 .events { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .45rem; scrollbar-width: none; }
 .event { flex: none; width: 100%; padding: .5rem; border-radius: .7rem; background: #f1f3f6; display: flex; flex-direction: column; gap: .25rem; }
-.event.bright { background: var(--c); }
-.event.bright .initials { background: #fff; }
 .past .event { background: none; }
-.past .event .initials { background: var(--c); }
 .event > span { display: flex; justify-content: space-between; align-items: center; min-height: 1.6rem; gap: .2rem; }
-.event svg { width: 2rem; height: 2rem; stroke-width: 1.6; }
+.event svg { width: 1.75rem; height: 1.75rem; margin-left: auto; stroke-width: 1.6; }
 .event b { white-space: nowrap; }
+.all-day { font-size: .76rem; }
+.now .all-day { font-size: 1.1rem; }
 .event div { width: 100%; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .now .event { padding: .7rem .75rem; font-size: 1.25rem; }
-.now .event svg { width: 2.75rem; height: 2.75rem; }
+.now .event > span { gap: .6rem; }
 .event.dim { opacity: .25; }
 .dinner { flex: none; min-height: 5.2rem; border-top: 1px solid #d5dbe1; padding: .6rem .125rem 0; display: flex; flex-direction: column; gap: .35rem; }
 .dinner span { display: flex; align-items: center; gap: .4rem; }
@@ -146,9 +145,7 @@ h3 { margin: 0; font-size: 1.1rem; }
 #photo canvas { cursor: grab; touch-action: none; border: .4rem solid var(--c); width: 8.8rem; height: 8.8rem; }
 #photo-zoom-label { display: block; margin-top: .75rem; font-size: 1rem; }
 #photo-zoom { display: block; width: 100%; padding: 0; border: 0; accent-color: #1d4ed8; }
-#profile > label:not(.check), #person > label { font-weight: 600; margin-bottom: -.4rem; }
-.check { display: flex; align-items: center; gap: .75rem; cursor: pointer; }
-.check input { flex: none; width: 1.75rem; height: 1.75rem; margin: 0; accent-color: #1d4ed8; }
+#profile > label, #person > label { font-weight: 600; margin-bottom: -.4rem; }
 .hint { font-size: 1rem; line-height: 1.4; color: #44505c; }
 .error, #login-error { color: #b42318; }
 .error:empty { display: none; }
@@ -190,7 +187,6 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .dinner { grid-column: 3; }
   .events { overflow: visible; }
   .now .event { padding: .5rem; font-size: inherit; }
-  .event svg, .now .event svg { width: 2rem; height: 2rem; }
   .dinner { min-height: 4rem; border-top: 0; border-left: 1px solid #d5dbe1; padding: .2rem 0 .2rem .6rem; }
   .dinner strong, .now .dinner strong { font-size: 1rem; }
   #month { grid-auto-rows: 2.75rem; }
