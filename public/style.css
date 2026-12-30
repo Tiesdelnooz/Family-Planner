@@ -79,7 +79,7 @@ aside .card:first-child { flex: 1; display: flex; flex-direction: column; min-he
 .now .who:not(.empty) { background: var(--today-all); }
 .now .who:is([data-count="1"], [data-count="2"], [data-count="3"]) .band { background: none !important; }
 .now .who.empty { background: var(--today); }
-.now .who.empty span { width: 8rem; height: 8rem; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 1.25rem; font-weight: 600; }
+.now .who.empty span { padding: .4rem .9rem; border-radius: 2rem; background: #fff; font-weight: 600; }
 .past .who { opacity: .45; }
 .past .who.empty { opacity: 1; color: inherit; }
 .band { flex: 1; display: flex; align-items: center; justify-content: center; }
