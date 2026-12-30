@@ -14,7 +14,7 @@ let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
 let days = {};            // day -> who the kids are with
-let normal = [[], [], [], [], [], [], []]; // who is there on each weekday, unless the day has its own choice
+let normals = [{ since: '', week: [[], [], [], [], [], [], []] }]; // who is there on each weekday from a date on, unless the day has its own choice
 let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
 let failed = [];          // people whose calendar did not load
 let offline = false;
@@ -160,7 +160,7 @@ function render() {
   }));
 }
 
-const thereOn = (n) => days[dayKey(n)] ?? normal[weekday(n)];
+const thereOn = (n) => days[dayKey(n)] ?? normals.findLast((x) => x.since <= dayKey(n)).week[weekday(n)];
 function whoTile(n, day) {
   const list = who.filter((w) => thereOn(n).includes(w.id));
   const tile = el('button', {
@@ -201,7 +201,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, who, normal, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, who, normals, notes: $('notes').value }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -228,7 +228,7 @@ async function refreshState() {
   if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
   dinners = state.dinners;
   days = state.days ?? {};
-  normal = state.normal;
+  normals = state.normals;
   if (document.activeElement !== $('notes')) $('notes').value = state.notes;
 }
 
@@ -311,17 +311,18 @@ function listSettings() {
     el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' }))));
   $('persons').replaceChildren(...who.map((w) => el('button', { colour: whoColour(w), onclick: () => editPerson(w) }, faceOf(w), el('b', { text: w.name }))));
 }
+let draft; // the normal week being changed
 function openNormal() {
+  draft = normals.at(-1).week;
+  $('normal-error').textContent = '';
   $('settings-list').hidden = true;
   $('normal').hidden = false;
   $('normal-week').replaceChildren(...DAYS.map((day, i) => el('div', {}, el('b', { text: day.slice(0, 2) }), ...who.map((w) => {
     const button = el('button', {
-      colour: whoColour(w), 'aria-label': `${w.name} am ${day}`, 'aria-pressed': String(normal[i].includes(w.id)), onclick: () => {
-        const on = !normal[i].includes(w.id);
-        normal = normal.map((list, j) => (j !== i ? list : on ? [...list, w.id] : list.filter((id) => id !== w.id)));
+      type: 'button', colour: whoColour(w), 'aria-label': `${w.name} am ${day}`, 'aria-pressed': String(draft[i].includes(w.id)), onclick: () => {
+        const on = !draft[i].includes(w.id);
+        draft = draft.map((list, j) => (j !== i ? list : on ? [...list, w.id] : list.filter((id) => id !== w.id)));
         button.setAttribute('aria-pressed', String(on));
-        render();
-        save('normal', { week: normal });
       }
     }, faceOf(w));
     return button;
@@ -379,11 +380,13 @@ const SETTINGS_ERRORS = {
   not_found: 'Diesen Namen gibt es nicht mehr.'
 };
 async function change(kind, method, body) {
+  const path = kind === 'normal' ? 'normal' : (kind === 'profile' ? 'profiles' : 'who') + (changing ? '/' + changing.id : '');
   const buttons = $(kind).querySelectorAll('button');
   for (const b of buttons) b.disabled = true;
   $(kind + '-error').textContent = '';
   try {
-    await api((kind === 'profile' ? 'profiles' : 'who') + (changing ? '/' + changing.id : ''), method, body);
+    await lastSave; // a day changed just before counts too
+    await api(path, method, body);
     await refresh(kind === 'profile');
     listSettings();
   } catch (error) {
@@ -432,6 +435,7 @@ $('own').addEventListener('submit', (event) => {
 $('open-settings').addEventListener('click', () => { listSettings(); $('settings').showModal(); });
 $('add-profile').addEventListener('click', () => editProfile(null));
 $('open-normal').addEventListener('click', openNormal);
+$('normal').addEventListener('submit', (event) => { event.preventDefault(); change('normal', 'PUT', { week: draft }); });
 $('close-normal').addEventListener('click', listSettings);
 $('add-person').addEventListener('click', () => editPerson(null));
 $('profile').addEventListener('submit', (event) => {
@@ -504,7 +508,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, days = {}, who = who, normal = normal } = seen);
+    ({ config, events, dinners, days = {}, who = who, normals = normals } = seen);
     $('notes').value = seen.notes;
     selected = lastToday = today();
     show('planner');

@@ -28,6 +28,13 @@ export function photoBytes(text) {
   try { return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); } catch { return null; }
 }
 
+export function tomorrow(timeZone, now = new Date()) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  return new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
+}
+// Monday is 0.
+export const weekdayOf = (date) => (new Date(date).getUTCDay() + 6) % 7;
+
 export function parseCalendars(text = '') {
   return text.split(/[;\n]+/).map((line) => {
     const found = line.match(ADDRESS);

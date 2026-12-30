@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ICAL from 'ical.js';
 import { assignPerson, expandCalendar } from '../public/calendar.js';
 import { iconFor } from '../public/icons.js';
-import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes } from '../src/config.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from '../src/config.js';
 
 const text = readFileSync(new URL('./fixtures/family.ics', import.meta.url), 'utf8');
 const read = (from, to) => expandCalendar(ICAL, text, { from, to, timeZone: 'Europe/Amsterdam' });
@@ -70,4 +70,11 @@ test('gives the first free colour and takes only small JPEG photos', () => {
   assert.equal(freeColour([{ colour: 0 }, { colour: 2 }]), 1);
   assert.deepEqual([...photoBytes('/9j/4AAQ')], [255, 216, 255, 224, 0, 16]);
   for (const bad of ['', undefined, 5, '<svg>', 'iVBORw0KGgo=', '/9j/<b>', '/9j/' + 'A'.repeat(300_000)]) assert.equal(photoBytes(bad), null);
+});
+
+test('finds tomorrow in the family time zone, and the weekday', () => {
+  assert.equal(tomorrow('Europe/Amsterdam', new Date('2026-12-30T22:59:00Z')), '2026-12-31');
+  assert.equal(tomorrow('Europe/Amsterdam', new Date('2026-12-30T23:01:00Z')), '2027-01-01');
+  assert.equal(weekdayOf('2026-12-28'), 0);
+  assert.equal(weekdayOf('2027-01-03'), 6);
 });

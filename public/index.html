@@ -103,12 +103,16 @@
       <button type="button" class="danger" id="remove-profile">Entfernen</button>
     </div>
   </form>
-  <div id="normal" hidden>
+  <form id="normal" hidden>
     <h3>Normale Woche</h3>
-    <p class="hint">Tippe an, wer an welchem Tag normalerweise da ist. Tage, die du im Planer selbst geändert hast, bleiben so.</p>
+    <p class="hint">Tippe an, wer an welchem Tag normalerweise da ist. Änderungen gelten ab morgen. Tage, die du im Planer anders eingestellt hast, bleiben so.</p>
     <div id="normal-week"></div>
-    <button class="soft" id="close-normal">Zurück</button>
-  </div>
+    <p id="normal-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button class="primary">Speichern</button>
+      <button type="button" class="soft" id="close-normal">Zurück</button>
+    </div>
+  </form>
   <form id="person" hidden>
     <h3 id="person-title"></h3>
     <label for="person-name">Name</label>

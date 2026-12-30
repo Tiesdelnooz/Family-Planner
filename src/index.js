@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes } from './config.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
@@ -37,8 +37,11 @@ export class FamilyStore extends DurableObject {
       CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL, colour INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS who (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, name TEXT NOT NULL, colour INTEGER NOT NULL, photo TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 1);
+      CREATE TABLE IF NOT EXISTS normal_weeks (since TEXT PRIMARY KEY, week TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     `);
+    // The first version kept a single week for all dates.
+    this.sql.exec("INSERT INTO normal_weeks (since, week) SELECT '0000-01-01', value FROM settings WHERE name = 'normal_week' AND NOT EXISTS (SELECT 1 FROM normal_weeks)");
     if (!this.has('who')) {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
       this.set('who');
@@ -47,13 +50,14 @@ export class FamilyStore extends DurableObject {
   has(setting) {
     return this.sql.exec('SELECT 1 FROM settings WHERE name = ?', setting).toArray().length > 0;
   }
-  set(setting, value = '1') {
-    this.sql.exec('INSERT INTO settings (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2', setting, value);
+  set(setting) {
+    this.sql.exec("INSERT INTO settings (name, value) VALUES (?, '1')", setting);
   }
   state() {
     return {
       who: this.who(),
-      normal: JSON.parse(this.sql.exec("SELECT value FROM settings WHERE name = 'normal_week'").toArray()[0]?.value ?? '[[],[],[],[],[],[],[]]'),
+      normals: this.normals(),
+      normal: this.normals().at(-1).week, // for pages opened before the week had a start date
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
       days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who ? d.who.split(',') : []])),
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
@@ -91,9 +95,21 @@ export class FamilyStore extends DurableObject {
   known(wanted) {
     return this.who().map((w) => w.id).filter((id) => wanted.includes(id));
   }
-  // Who is there on each weekday, Monday first, unless a day has its own choice.
-  setNormal(week) {
-    this.set('normal_week', JSON.stringify(week.map((wanted) => this.known(wanted))));
+  // Who is there on each weekday, Monday first, unless a day has its own choice. Each week counts from its date on.
+  normals() {
+    const list = this.sql.exec('SELECT since, week FROM normal_weeks ORDER BY since').toArray();
+    return [{ since: '', week: [[], [], [], [], [], [], []] }, ...list.map((n) => ({ since: n.since, week: JSON.parse(n.week) }))];
+  }
+  // Counts from the given day. Later days with their own choice keep it, unless it was the same as the old normal week.
+  setNormal(week, since) {
+    const old = this.normals().at(-1).week.map((ids) => this.known(ids).join(','));
+    this.ctx.storage.transactionSync(() => {
+      for (const { date, who } of this.sql.exec('SELECT date, who FROM days WHERE date >= ?', since).toArray()) {
+        if (this.known(who.split(',')).join(',') === old[weekdayOf(date)]) this.setDay(date, null);
+      }
+      this.sql.exec('INSERT INTO normal_weeks (since, week) VALUES (?1, ?2) ON CONFLICT (since) DO UPDATE SET week = ?2',
+        since, JSON.stringify(week.map((ids) => this.known(ids))));
+    });
   }
   // An empty list is a choice too: nobody. null makes the day follow the normal week again.
   setDay(date, wanted) {
@@ -281,7 +297,7 @@ async function api(request, env, path) {
   if (route === 'PUT /api/normal') {
     const { week } = await request.json();
     if (!Array.isArray(week) || week.length !== 7 || !week.every(isList)) return json({ error: 'invalid' }, 400);
-    await store(env).setNormal(week);
+    await store(env).setNormal(week, tomorrow(env.TIME_ZONE || 'Europe/Amsterdam'));
     return json({ ok: true });
   }
   if (route === 'PUT /api/notes') {
