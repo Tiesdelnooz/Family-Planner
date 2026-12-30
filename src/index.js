@@ -6,6 +6,8 @@ const YEAR = 60 * 60 * 24 * 365;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
 
+const WHO = ['mama', 'papa', 'kita'];
+
 const json = (body, status = 200, headers = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
@@ -23,13 +25,14 @@ function same(a, b) {
   return diff === 0;
 }
 
-// Keeps dinners, notes and failed logins. There is one store for the whole family.
+// Keeps dinners, whose day it is, notes and failed logins. There is one store for the whole family.
 export class FamilyStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS dinners (date TEXT PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, who TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     `);
@@ -37,12 +40,17 @@ export class FamilyStore extends DurableObject {
   state() {
     return {
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
+      days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who.split(',')])),
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
     };
   }
   setDinner(date, name) {
     if (name) this.sql.exec('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2', date, name);
     else this.sql.exec('DELETE FROM dinners WHERE date = ?', date);
+  }
+  setDay(date, who) {
+    if (who.length) this.sql.exec('INSERT INTO days (date, who) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET who = ?2', date, who.join(','));
+    else this.sql.exec('DELETE FROM days WHERE date = ?', date);
   }
   setNotes(text) {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
@@ -118,6 +126,13 @@ async function api(request, env, path) {
     const { name } = await request.json();
     if (typeof name !== 'string' || name.length > 60) return json({ error: 'invalid' }, 400);
     await store(env).setDinner(dinner[1], name.trim());
+    return json({ ok: true });
+  }
+  const day = route.match(/^PUT \/api\/day\/(\d{4}-\d{2}-\d{2})$/);
+  if (day) {
+    const { who } = await request.json();
+    if (!Array.isArray(who) || who.some((w) => !WHO.includes(w))) return json({ error: 'invalid' }, 400);
+    await store(env).setDay(day[1], WHO.filter((w) => who.includes(w)));
     return json({ ok: true });
   }
   if (route === 'PUT /api/notes') {

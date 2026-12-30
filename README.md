@@ -1,6 +1,6 @@
 # Family planner
 
-A family calendar for a tablet on the wall, and for phones and laptops. It shows the month next to the week, what's for dinner, and short notes. Events come from Google Calendar. Dinners and notes are saved by the planner itself.
+A family calendar for a tablet on the wall, and for phones and laptops. It shows the month next to the week, who the kids are with, what's for dinner, and short notes. Events come from Google Calendar. Dinners and notes are saved by the planner itself.
 
 This repository holds no family data. Names, calendar links and the password are secrets in Cloudflare.
 

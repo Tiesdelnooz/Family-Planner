@@ -1,6 +1,7 @@
 import ICAL from './vendor/ical.js';
 import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { iconFor } from './icons.js';
+import { WHO } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
@@ -12,6 +13,7 @@ const CACHE = 'family-planner-last-seen';
 let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
+let days = {};            // day -> who the kids are with
 let failed = [];          // people whose calendar did not load
 let offline = false;
 let unsaved = false;
@@ -49,6 +51,24 @@ function icon(path) {
   p.setAttribute('d', path);
   svg.append(p);
   return svg;
+}
+
+function face(shapes) {
+  const svg = icon('');
+  svg.replaceChildren(...shapes.map(([d, fill, stroke]) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    for (const [k, v] of Object.entries({ d, fill, stroke: stroke || 'none' })) p.setAttribute(k, v);
+    return p;
+  }));
+  svg.setAttribute('viewBox', '0 0 64 64');
+  svg.setAttribute('class', 'face');
+  return svg;
+}
+// One colour, or an equal slanted band for each.
+function blend(list) {
+  if (list.length === 1) return list[0].colour;
+  const step = 100 / list.length;
+  return `linear-gradient(105deg, ${list.map((w, i) => `${w.colour} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
 }
 
 class ApiError extends Error {
@@ -100,6 +120,7 @@ function render() {
     const n = monday + i, dinner = dinners[dayKey(n)];
     return el('section', { class: n === now ? 'day now' : 'day', 'aria-label': long(n) },
       el('h3', { text: day.slice(0, 2) }, el('b', { text: date(n).getUTCDate() })),
+      whoTile(n, day),
       el('div', { class: 'events' }, ...eventsOn(n).map((e) => {
         const picture = iconFor(e.title);
         return el('button', {
@@ -122,6 +143,16 @@ function render() {
       eventsOn(n).some((e) => !hasFamily || isFamily(e)) && 'busy'].filter(Boolean).join(' ');
     return el('button', { class: classes, text: date(n).getUTCDate(), 'aria-label': long(n), onclick: () => go(n) });
   }));
+}
+
+function whoTile(n, day) {
+  const list = WHO.filter((w) => days[dayKey(n)]?.includes(w.id));
+  const tile = el('button', {
+    class: list.length ? 'who' : 'who empty', 'data-count': list.length, onclick: () => openWho(n),
+    'aria-label': `${day}: ${list.map((w) => w.name).join(' und ') || 'auswählen, wer da ist'}`
+  }, ...(list.length ? list.map((w) => face(w.face)) : ['+ Wer?']));
+  if (list.length) tile.style.background = blend(list);
+  return tile;
 }
 
 let loaded = null; // range of days read from the calendars
@@ -154,7 +185,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, notes: $('notes').value }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -172,12 +203,14 @@ async function refreshCalendars() {
   if (files.size || !missing.length) { readCalendars(); remember(); } else render();
 }
 
-let saving = 0;
+let saving = 0, pending = 0;
+let lastSave = Promise.resolve();
 async function refreshState() {
   const before = saving;
   const state = await api('state');
-  if (saving !== before || notesTimer) return; // a change was made meanwhile
+  if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
   dinners = state.dinners;
+  days = state.days ?? {};
   if (document.activeElement !== $('notes')) $('notes').value = state.notes;
 }
 
@@ -205,10 +238,14 @@ async function refresh(calendarsToo) {
 
 async function save(path, body) {
   saving++;
-  try { await api(path, 'PUT', body); unsaved = false; remember(); } catch (error) {
+  pending++;
+  // One after the other, so that quick taps arrive in order.
+  const sent = lastSave.then(() => api(path, 'PUT', body));
+  lastSave = sent.catch(() => {});
+  try { await sent; unsaved = false; remember(); } catch (error) {
     if (gate(error)) return;
     unsaved = true;
-  }
+  } finally { pending--; }
   render();
 }
 
@@ -219,6 +256,22 @@ function openDetail(e, n) {
   $('detail-where').textContent = e.location;
   $('detail-who').textContent = config.people[e.person]?.name || '';
   $('detail').showModal();
+}
+function openWho(n) {
+  const day = dayKey(n);
+  $('who-title').textContent = `Wer ist am ${DAYS[weekday(n)]} da?`;
+  $('who-list').replaceChildren(...WHO.map((w) => {
+    const box = el('input', { type: 'checkbox', id: 'who-' + w.id });
+    box.checked = Boolean(days[day]?.includes(w.id));
+    box.addEventListener('change', () => {
+      const who = WHO.map((x) => x.id).filter((id) => $('who-' + id).checked);
+      if (who.length) days[day] = who; else delete days[day];
+      render();
+      save('day/' + day, { who });
+    });
+    return el('label', { colour: w.colour }, face(w.face), el('b', { text: w.name }), box);
+  }));
+  $('who').showModal();
 }
 function openDinner(n) {
   editing = n;
@@ -276,7 +329,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners } = seen);
+    ({ config, events, dinners, days = {} } = seen);
     $('notes').value = seen.notes;
     selected = lastToday = today();
     show('planner');
