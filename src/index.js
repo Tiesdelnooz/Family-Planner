@@ -47,14 +47,15 @@ export class FamilyStore extends DurableObject {
   has(setting) {
     return this.sql.exec('SELECT 1 FROM settings WHERE name = ?', setting).toArray().length > 0;
   }
-  set(setting) {
-    this.sql.exec("INSERT INTO settings (name, value) VALUES (?, '1')", setting);
+  set(setting, value = '1') {
+    this.sql.exec('INSERT INTO settings (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2', setting, value);
   }
   state() {
     return {
       who: this.who(),
+      normal: JSON.parse(this.sql.exec("SELECT value FROM settings WHERE name = 'normal_week'").toArray()[0]?.value ?? '[[],[],[],[],[],[],[]]'),
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
-      days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who.split(',')])),
+      days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who ? d.who.split(',') : []])),
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
     };
   }
@@ -87,9 +88,16 @@ export class FamilyStore extends DurableObject {
     }
     return '';
   }
+  known(wanted) {
+    return this.who().map((w) => w.id).filter((id) => wanted.includes(id));
+  }
+  // Who is there on each weekday, Monday first, unless a day has its own choice.
+  setNormal(week) {
+    this.set('normal_week', JSON.stringify(week.map((wanted) => this.known(wanted))));
+  }
+  // An empty list is a choice too: nobody. null makes the day follow the normal week again.
   setDay(date, wanted) {
-    const who = this.who().map((w) => w.id).filter((id) => wanted.includes(id));
-    if (who.length) this.sql.exec('INSERT INTO days (date, who) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET who = ?2', date, who.join(','));
+    if (wanted) this.sql.exec('INSERT INTO days (date, who) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET who = ?2', date, this.known(wanted).join(','));
     else this.sql.exec('DELETE FROM days WHERE date = ?', date);
   }
   setNotes(text) {
@@ -214,6 +222,8 @@ async function changeWho(request, env, action, id) {
   return result(await store(env).changeWho(action, id, name, photo));
 }
 
+const isList = (list) => Array.isArray(list) && list.every((w) => typeof w === 'string');
+
 async function api(request, env, path) {
   const route = `${request.method} ${path}`;
   if (!env.FAMILY_PASSWORD) return json({ error: 'setup', missing: 'FAMILY_PASSWORD' }, 503);
@@ -264,8 +274,14 @@ async function api(request, env, path) {
   const day = route.match(/^PUT \/api\/day\/(\d{4}-\d{2}-\d{2})$/);
   if (day) {
     const { who } = await request.json();
-    if (!Array.isArray(who) || who.some((w) => typeof w !== 'string')) return json({ error: 'invalid' }, 400);
+    if (who !== null && !isList(who)) return json({ error: 'invalid' }, 400);
     await store(env).setDay(day[1], who);
+    return json({ ok: true });
+  }
+  if (route === 'PUT /api/normal') {
+    const { week } = await request.json();
+    if (!Array.isArray(week) || week.length !== 7 || !week.every(isList)) return json({ error: 'invalid' }, 400);
+    await store(env).setNormal(week);
     return json({ ok: true });
   }
   if (route === 'PUT /api/notes') {

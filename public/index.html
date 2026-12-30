@@ -73,6 +73,7 @@
 <dialog id="who" aria-labelledby="who-title">
   <div class="dialog-head"><h2 id="who-title"></h2><button class="soft" data-close>Fertig</button></div>
   <div id="who-list"></div>
+  <button id="follow-normal" class="soft">Wie in der normalen Woche</button>
 </dialog>
 
 <dialog id="settings" aria-labelledby="settings-title">
@@ -83,7 +84,10 @@
     <button id="add-profile" class="soft">+ Name hinzufügen</button>
     <h3>Wer ist da?</h3>
     <div id="persons"></div>
-    <button id="add-person" class="soft">+ Person hinzufügen</button>
+    <div class="actions">
+      <button id="add-person" class="soft">+ Person hinzufügen</button>
+      <button id="open-normal" class="soft">Normale Woche</button>
+    </div>
   </div>
   <form id="profile" hidden>
     <h3 id="profile-title"></h3>
@@ -99,6 +103,12 @@
       <button type="button" class="danger" id="remove-profile">Entfernen</button>
     </div>
   </form>
+  <div id="normal" hidden>
+    <h3>Normale Woche</h3>
+    <p class="hint">Tippe an, wer an welchem Tag normalerweise da ist. Tage, die du im Planer selbst geändert hast, bleiben so.</p>
+    <div id="normal-week"></div>
+    <button class="soft" id="close-normal">Zurück</button>
+  </div>
   <form id="person" hidden>
     <h3 id="person-title"></h3>
     <label for="person-name">Name</label>

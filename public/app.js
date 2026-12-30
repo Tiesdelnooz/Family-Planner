@@ -14,6 +14,7 @@ let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
 let days = {};            // day -> who the kids are with
+let normal = [[], [], [], [], [], [], []]; // who is there on each weekday, unless the day has its own choice
 let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
 let failed = [];          // people whose calendar did not load
 let offline = false;
@@ -159,8 +160,9 @@ function render() {
   }));
 }
 
+const thereOn = (n) => days[dayKey(n)] ?? normal[weekday(n)];
 function whoTile(n, day) {
-  const list = who.filter((w) => days[dayKey(n)]?.includes(w.id));
+  const list = who.filter((w) => thereOn(n).includes(w.id));
   const tile = el('button', {
     class: list.length ? 'who' : 'who empty', 'data-count': list.length, onclick: () => openWho(n),
     'aria-label': `${day}: ${list.map((w) => w.name).join(' und ') || 'auswählen, wer da ist'}`
@@ -199,7 +201,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, who, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, who, normal, notes: $('notes').value }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -226,6 +228,7 @@ async function refreshState() {
   if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
   dinners = state.dinners;
   days = state.days ?? {};
+  normal = state.normal;
   if (document.activeElement !== $('notes')) $('notes').value = state.notes;
 }
 
@@ -277,15 +280,23 @@ function openWho(n) {
   $('who-title').textContent = `Wer ist am ${DAYS[weekday(n)]} da?`;
   $('who-list').replaceChildren(...who.map((w) => {
     const box = el('input', { type: 'checkbox', id: 'who-' + w.id });
-    box.checked = Boolean(days[day]?.includes(w.id));
+    box.checked = thereOn(n).includes(w.id);
     box.addEventListener('change', () => {
       const there = who.map((x) => x.id).filter((id) => $('who-' + id)?.checked);
-      if (there.length) days[day] = there; else delete days[day];
+      days[day] = there;
+      $('follow-normal').hidden = false;
       render();
       save('day/' + day, { who: there });
     });
     return el('label', { colour: whoColour(w) }, faceOf(w), el('b', { text: w.name }), box);
   }));
+  $('follow-normal').hidden = !days[day];
+  $('follow-normal').onclick = () => {
+    delete days[day];
+    $('who').close();
+    render();
+    save('day/' + day, { who: null });
+  };
   $('who').showModal();
 }
 
@@ -294,11 +305,27 @@ let changing = null; // the tag or person in the open form, or null for a new on
 let photo;           // undefined: unchanged, '': removed, or the picture being placed
 function listSettings() {
   $('settings-list').hidden = false;
-  $('profile').hidden = $('person').hidden = true;
+  $('profile').hidden = $('person').hidden = $('normal').hidden = true;
   $('profile-link').value = '';
   $('profiles').replaceChildren(...config.people.map((p, i) => el('button', { colour: colour(i), onclick: () => editProfile(p) },
     el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' }))));
   $('persons').replaceChildren(...who.map((w) => el('button', { colour: whoColour(w), onclick: () => editPerson(w) }, faceOf(w), el('b', { text: w.name }))));
+}
+function openNormal() {
+  $('settings-list').hidden = true;
+  $('normal').hidden = false;
+  $('normal-week').replaceChildren(...DAYS.map((day, i) => el('div', {}, el('b', { text: day.slice(0, 2) }), ...who.map((w) => {
+    const button = el('button', {
+      colour: whoColour(w), 'aria-label': `${w.name} am ${day}`, 'aria-pressed': String(normal[i].includes(w.id)), onclick: () => {
+        const on = !normal[i].includes(w.id);
+        normal = normal.map((list, j) => (j !== i ? list : on ? [...list, w.id] : list.filter((id) => id !== w.id)));
+        button.setAttribute('aria-pressed', String(on));
+        render();
+        save('normal', { week: normal });
+      }
+    }, faceOf(w));
+    return button;
+  }))));
 }
 function openForm(kind, item, title) {
   changing = item;
@@ -404,6 +431,8 @@ $('own').addEventListener('submit', (event) => {
 });
 $('open-settings').addEventListener('click', () => { listSettings(); $('settings').showModal(); });
 $('add-profile').addEventListener('click', () => editProfile(null));
+$('open-normal').addEventListener('click', openNormal);
+$('close-normal').addEventListener('click', listSettings);
 $('add-person').addEventListener('click', () => editPerson(null));
 $('profile').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -475,7 +504,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, days = {}, who = who } = seen);
+    ({ config, events, dinners, days = {}, who = who, normal = normal } = seen);
     $('notes').value = seen.notes;
     selected = lastToday = today();
     show('planner');
