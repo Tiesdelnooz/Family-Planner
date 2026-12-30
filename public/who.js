@@ -1,4 +1,4 @@
-export const WHO_COLOURS = ['#cfe3ff', '#ffd9a8', '#ffe98a', '#c9efd2', '#e6d8fb', '#ffd0dc'];
+export const WHO_COLOURS = ['#cfe3ff', '#ffd9a8', '#c9efd2', '#e6d8fb', '#ffd0dc', '#e2e6c4'];
 // Drawn faces for the people the planner starts with, used until they get a photo. Each is a list of [path, fill, stroke].
 export const FACES = {
   mama: [

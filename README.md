@@ -24,6 +24,7 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 - *Normale Woche* in that menu sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Wie in der normalen Woche* in a day's menu lets that day follow the normal week again.
 - Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal.
 - Every event looks the same. Only the small circle with the person's initial has their colour.
+- Today's name has the colour of whoever is there, or a calm blue-green when nobody is chosen.
 - On a day with Kita and someone else, Kita comes first and larger, and the person after it is smaller.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
 - The planner's own text is in German. Events keep the language they were written in.

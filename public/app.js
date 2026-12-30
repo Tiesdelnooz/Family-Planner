@@ -124,7 +124,10 @@ function render() {
   $('status').hidden = !messages.length;
   $('status').textContent = messages.join(' ');
 
-  // Today is wider than the other days.
+  // Today is wider than the other days, and its name has the colours of who is there.
+  const colours = coloursOf(now);
+  $('planner').style.setProperty('--today', colours[0]);
+  $('planner').style.setProperty('--today-all', `linear-gradient(90deg, ${colours[0]} ${colours[1]}%, ${colours[2]} ${colours[1]}% ${colours[3]}%, ${colours[4]} ${colours[3]}%)`);
   $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
   $('week').replaceChildren(...DAYS.map((day, i) => {
     const n = monday + i, dinner = dinners[dayKey(n)], isToday = n === now;
@@ -152,8 +155,19 @@ function render() {
 }
 
 const thereOn = (n) => days[dayKey(n)] ?? normals.findLast((x) => x.since <= dayKey(n)).week[weekday(n)];
+const peopleOn = (n) => who.filter((w) => thereOn(n).includes(w.id));
+// Colours above the faces of today: colour, where it ends, colour, where that ends, colour.
+function coloursOf(n) {
+  const list = peopleOn(n), first = list.length > 1 && list.find(isDaycare);
+  if (!list.length) return [NOBODY, 100, NOBODY, 100, NOBODY];
+  const c = [first, ...list.filter((w) => w !== first)].filter(Boolean).map(whoColour);
+  if (first) return [c[0], 60, c[1], 100, c[1]];
+  if (c.length === 3) return [c[0], 33.33, c[1], 66.67, c[2]];
+  return [c[0], c.length > 1 ? 50 : 100, c[1] ?? c[0], 100, c[1] ?? c[0]];
+}
+const NOBODY = '#cdeceb';
 function whoTile(n, day) {
-  const list = who.filter((w) => thereOn(n).includes(w.id));
+  const list = peopleOn(n);
   // Daycare comes first in the day, whoever picks the kids up comes after it, in a smaller band.
   const first = list.length > 1 ? list.find(isDaycare) : null;
   const band = (w) => {
@@ -165,7 +179,7 @@ function whoTile(n, day) {
   return el('button', {
     class: list.length ? first ? 'who then' : 'who' : 'who empty', 'data-count': rest.length, onclick: () => openWho(n),
     'aria-label': `${day}: ${(first ? first.name + ', danach ' : '') + rest.map((w) => w.name).join(' und ') || 'auswählen, wer da ist'}`
-  }, ...(!list.length ? ['+ Wer?'] : first ? [band(first), el('span', { class: 'after' }, ...rest.map(band))] : rest.map(band)));
+  }, ...(!list.length ? [el('span', { text: '+ Wer?' })] : first ? [band(first), el('span', { class: 'after' }, ...rest.map(band))] : rest.map(band)));
 }
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 

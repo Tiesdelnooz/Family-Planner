@@ -48,9 +48,9 @@ aside .card:first-child { flex: 1; display: flex; flex-direction: column; min-he
 #month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
 #month .out { color: #5b6772; }
 #month .in-week { background: #eceff2; }
-#month .now { background: #17212b; color: #fff; font-weight: 700; }
+#month .now { background: var(--today); color: #17212b; font-weight: 700; }
 #month .busy::after { background: #7a55c4; }
-#month .now.busy::after { background: #fff; }
+#month .now.busy::after { background: #17212b; }
 .notes { background: #fff3bf; flex: none; min-height: 11.5rem; max-height: 50%; display: flex; flex-direction: column; gap: .4rem; }
 #notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.125rem); line-height: 1.7; border-radius: .5rem; }
 #notes::placeholder { color: #6b5d1f; }
@@ -65,15 +65,21 @@ aside .card:first-child { flex: 1; display: flex; flex-direction: column; min-he
 .day h3 span { display: flex; align-items: center; gap: .25rem; white-space: pre; }
 .day h3 svg { width: 1rem; height: 1rem; stroke-width: 2.6; }
 .day h3 i { font-style: normal; }
-.now h3 { background: #17212b; color: #fff; }
+.day.now { box-shadow: 0 .4rem 1.4rem rgb(23 33 43 / .12); }
+.now h3 { height: 5.1rem; margin-bottom: -.5rem; border-radius: .85rem .85rem 0 0; background: var(--today-all); }
 .now h3 span { gap: 0; }
 .now h3 .full { font-size: min(2rem, 15.5cqi); }
 .now .short, .day:not(.now) .full { display: none; }
 
 /* Who the kids are with: a band per person, below each other, and beside each other today. */
 .who { flex: none; height: 11rem; width: 100%; border-radius: .85rem; overflow: hidden; display: flex; flex-direction: column; --s: min(5.75rem, 88cqi); }
-.now .who { flex-direction: row; --s: 9.2rem; }
+.now .who { flex-direction: row; border-radius: 0 0 .85rem .85rem; --s: 9.2rem; }
 .who.empty { background: #f1f3f6; color: #1d4ed8; align-items: center; justify-content: center; }
+/* One background behind name and faces, so their colours meet exactly. */
+.now .who:not(.empty) { background: var(--today-all); }
+.now .who:not(.then):is([data-count="1"], [data-count="2"], [data-count="3"]) .band, .now .then[data-count="1"] .band { background: none !important; }
+.now .who.empty { background: var(--today); }
+.now .who.empty span { width: 8rem; height: 8rem; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 1.25rem; font-weight: 600; }
 .past .who { opacity: .45; }
 .past .who.empty { opacity: 1; color: inherit; }
 .band { flex: 1; display: flex; align-items: center; justify-content: center; }
@@ -177,7 +183,9 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .now .short { display: block; }
   .now .full, .now i { display: none; }
   .who, .events { grid-column: 2; }
-  .who, .now .who { height: 4.4rem; flex-direction: row; --s: 3.7rem; }
+  .now h3 { margin: 0; border-radius: .85rem; background: var(--today); }
+  .now .who.empty span { all: unset; }
+  .who, .now .who { border-radius: .85rem; height: 4.4rem; flex-direction: row; --s: 3.7rem; }
   .who:is([data-count="2"], [data-count="3"]) { --s: 3rem; }
   .who:is([data-count="4"], [data-count="5"], [data-count="6"]) { --s: 2rem; grid-template-columns: repeat(3, 1fr); }
   .who.then, .now .who.then { --s: 3.7rem; }
