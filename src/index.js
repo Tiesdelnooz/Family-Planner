@@ -3,6 +3,8 @@ import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorr
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
+const DISHES = ['Nudeln', 'Suppe', 'Wraps', 'Pfannkuchen', 'Pizza', 'Fisch mit Reis', 'Curry', 'Salat', 'Kartoffelpüree', 'Omelett', 'Pommes', 'Reste'];
+const MAX_DISHES = 200;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
 const MAX_PROFILES = 8;
@@ -32,6 +34,7 @@ export class FamilyStore extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS dinners (date TEXT PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS dishes (name TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, who TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL, colour INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
@@ -46,6 +49,12 @@ export class FamilyStore extends DurableObject {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
       this.set('who');
     }
+    // The list starts with some common dishes and what the family ate lately.
+    if (!this.has('dishes')) {
+      const used = this.sql.exec('SELECT name FROM dinners ORDER BY date DESC LIMIT 40').toArray().map((d) => d.name);
+      for (const name of [...DISHES, ...used]) this.addDish(name);
+      this.set('dishes');
+    }
   }
   has(setting) {
     return this.sql.exec('SELECT 1 FROM settings WHERE name = ?', setting).toArray().length > 0;
@@ -59,11 +68,25 @@ export class FamilyStore extends DurableObject {
       normals: this.normals(),
       normal: this.normals().at(-1).week, // for pages opened before the week had a start date
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
+      dishes: this.dishes(),
       days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who ? d.who.split(',') : []])),
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
     };
   }
+  dishes() {
+    return this.sql.exec('SELECT name FROM dishes').toArray().map((d) => d.name);
+  }
+  addDish(name) {
+    const list = this.dishes();
+    if (list.length < MAX_DISHES && !list.some((d) => d.toLowerCase() === name.toLowerCase())) this.sql.exec('INSERT INTO dishes (name) VALUES (?)', name);
+  }
+  // Days that already have the dish keep it.
+  removeDish(name) {
+    this.sql.exec('DELETE FROM dishes WHERE name = ?', name);
+  }
+  // A new dish joins the list.
   setDinner(date, name) {
+    if (name) this.addDish(name);
     if (name) this.sql.exec('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2', date, name);
     else this.sql.exec('DELETE FROM dinners WHERE date = ?', date);
   }
@@ -285,6 +308,12 @@ async function api(request, env, path) {
     const { name } = await request.json();
     if (typeof name !== 'string' || name.length > 60) return json({ error: 'invalid' }, 400);
     await store(env).setDinner(dinner[1], name.trim());
+    return json({ ok: true });
+  }
+  if (route === 'PUT /api/dish') {
+    const { name, listed } = await request.json();
+    if (typeof name !== 'string' || !name.trim() || name.length > 60 || typeof listed !== 'boolean') return json({ error: 'invalid' }, 400);
+    await (listed ? store(env).addDish(name.trim()) : store(env).removeDish(name));
     return json({ ok: true });
   }
   const day = route.match(/^PUT \/api\/day\/(\d{4}-\d{2}-\d{2})$/);

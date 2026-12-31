@@ -59,15 +59,18 @@
   </aside>
 </main>
 
-<dialog id="dinner" aria-labelledby="dinner-title">
-  <div class="dialog-head"><h2 id="dinner-title"></h2><button class="soft" data-close>Schließen</button></div>
-  <div id="dishes"></div>
-  <form id="own">
-    <label for="own-dish">Etwas anderes</label>
-    <input id="own-dish" maxlength="60" autocomplete="off">
-    <button class="primary">Speichern</button>
-    <button type="button" class="soft" id="clear-dinner">Löschen</button>
+<dialog id="dinner" aria-labelledby="dinner-title dinner-day">
+  <div class="top"><div><h2 id="dinner-title">Abendessen</h2><p id="dinner-day"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
+  <form id="find">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.500a6.500 6.500 0 1 1-13 0 6.500 6.500 0 0 1 13 0M15.500 15.500L20 20"/></svg>
+    <input id="dish-search" type="search" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Suchen oder hinzufügen" aria-label="Gericht suchen oder hinzufügen" aria-controls="dishes">
   </form>
+  <div id="dishes"></div>
+  <div class="dinner-foot">
+    <p id="dish-status" role="status"></p>
+    <button id="undo-dish" class="plain" hidden>Rückgängig</button>
+    <button id="clear-dinner" class="plain">Auswahl entfernen</button>
+  </div>
 </dialog>
 
 <dialog id="who" aria-labelledby="who-title">
@@ -139,10 +142,10 @@
 </dialog>
 
 <dialog id="detail" aria-labelledby="detail-title">
-  <h2 id="detail-title"></h2>
+  <div class="top"><h2 id="detail-title"></h2><button class="round" data-close aria-label="Schließen"></button></div>
   <p id="detail-when"></p>
   <p id="detail-where"></p>
-  <div class="dialog-head"><span id="detail-who"></span><button data-close>Schließen</button></div>
+  <p id="detail-who"></p>
 </dialog>
 <script type="module" src="/app.js"></script>
 </body>

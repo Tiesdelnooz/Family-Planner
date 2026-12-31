@@ -27,6 +27,7 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 - Today's name has the colour of whoever is there, or a calm blue-green when nobody is chosen.
 - On a day with Kita and someone else, Kita comes first. All faces on a day have the same size.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
+- The list of dishes belongs to the family. A new dish typed in the dinner window joins it. The cross on a dish deletes it from the list, and days that already have it keep it. The cross shows when you point at a dish, or hold it on a touch screen.
 - The planner's own text is in German. Events keep the language they were written in.
 - Events of someone called Alle, Everyone, Family, Iedereen or Gezin get a dot in the month and stay visible when you tap one person.
 
