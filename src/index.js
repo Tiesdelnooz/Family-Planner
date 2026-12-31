@@ -3,7 +3,7 @@ import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorr
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
-const DISHES = ['Nudeln', 'Suppe', 'Wraps', 'Pfannkuchen', 'Pizza', 'Fisch mit Reis', 'Curry', 'Salat', 'Kartoffelpüree', 'Omelett', 'Pommes', 'Reste'];
+const DISHES = ['Curry', 'Pfannkuchen', 'Wraps'];
 const MAX_DISHES = 200;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
@@ -49,10 +49,9 @@ export class FamilyStore extends DurableObject {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
       this.set('who');
     }
-    // The list starts with some common dishes and what the family ate lately.
+    // The list starts with three examples.
     if (!this.has('dishes')) {
-      const used = this.sql.exec('SELECT name FROM dinners ORDER BY date DESC LIMIT 40').toArray().map((d) => d.name);
-      for (const name of [...DISHES, ...used]) this.addDish(name);
+      for (const name of DISHES) this.addDish(name);
       this.set('dishes');
     }
   }

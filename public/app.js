@@ -443,15 +443,19 @@ function openDinner(n) {
   $('dishes').scrollTop = 0;
   // Keeps its place and height while searching and deleting, so nothing jumps.
   $('dinner').style.marginTop = $('dinner').getBoundingClientRect().top + 'px';
-  $('dishes').style.flexBasis = $('dishes').offsetHeight + 'px';
+  listHeight = $('dishes').offsetHeight;
+  $('dishes').style.flexBasis = listHeight + 'px';
 }
+let listHeight = 0; // of the whole list
 let removed = null; // dish that was just deleted
 const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const wanted = () => $('dish-search').value.trim().replace(/\s+/g, ' ');
 // The dishes that match the search, those that start with it first. Enter takes the first of those, or adds a new dish.
 function findDishes() {
   const text = plain(wanted()), starts = (d) => plain(d).startsWith(text);
-  const found = dishes.filter((d) => plain(d).includes(text)).sort((a, b) => starts(b) - starts(a) || a.localeCompare(b, 'de'));
+  // The dish of this day always shows, also when it is not in the list any more.
+  const current = dinners[dayKey(editing)], all = !current || dishes.includes(current) ? dishes : [...dishes, current];
+  const found = all.filter((d) => plain(d).includes(text)).sort((a, b) => starts(b) - starts(a) || a.localeCompare(b, 'de'));
   const same = found.find((d) => d.toLowerCase() === wanted().toLowerCase());
   return { found, isNew: Boolean(text) && !same, enter: text ? same ?? found.find(starts) ?? wanted() : null };
 }
@@ -459,10 +463,14 @@ function listDishes() {
   const { found, isNew, enter } = findDishes(), current = dinners[dayKey(editing)];
   $('dishes').replaceChildren(...found.map((d) => el('div', { class: d === enter ? 'dish enter' : 'dish' },
     el('button', { 'aria-pressed': String(d === current), onclick: () => pickDish(d) }, el('span', { text: d }), ...(d === current ? [icon(CHECK)] : [])),
-    el('button', { class: 'delete', 'aria-label': `${d} aus der Liste löschen`, title: 'Aus der Liste löschen', onclick: () => deleteDish(d) }, icon(CROSS)))),
+    ...(dishes.includes(d) ? [el('button', { class: 'delete', 'aria-label': `${d} aus der Liste löschen`, title: 'Aus der Liste löschen', onclick: () => deleteDish(d) }, icon(CROSS))] : []))),
   ...(isNew ? [el('button', { class: enter === wanted() ? 'new-dish enter' : 'new-dish', text: `+ „${wanted()}“ hinzufügen`, onclick: () => setDinner(wanted()) })] : []));
   $('dish-status').textContent = removed ? `„${removed}“ gelöscht` : '';
   $('undo-dish').hidden = !removed;
+  if (!$('dinner').open) return;
+  // The row for a new dish can need more room than the whole list had.
+  $('dishes').style.flexBasis = 0;
+  $('dishes').style.flexBasis = Math.max(listHeight, $('dishes').scrollHeight) + 'px';
 }
 function deleteDish(name) {
   dishes = dishes.filter((d) => d !== name);
