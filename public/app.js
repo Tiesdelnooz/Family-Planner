@@ -7,12 +7,12 @@ const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const COLOURS = ['#cfe3ff', '#ffd9a8', '#c9efd2', '#e6d8fb', '#ffd3dc', '#c5ecee'];
-const DISHES = ['Nudeln', 'Suppe', 'Wraps', 'Pfannkuchen', 'Pizza', 'Fisch mit Reis', 'Curry', 'Salat', 'Kartoffelpüree', 'Omelett', 'Pommes', 'Reste'];
 const CACHE = 'family-planner-last-seen';
 
 let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
+let dishes = [];          // what can be picked for dinner
 let days = {};            // day -> who the kids are with
 let normals = [{ since: '', week: [[], [], [], [], [], [], []] }]; // who is there on each weekday from a date on, unless the day has its own choice
 let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
@@ -179,6 +179,7 @@ function whoTile(n, day) {
 }
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 
+const CROSS = 'M6 6l12 12M18 6L6 18';
 const CHECK = 'M5 12.500l4.500 4.500L19 7.500';
 const POT = 'M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M9 6V4M12 6V3M15 6V4';
 // The first letter in the person's colour, or two when someone else starts with the same one.
@@ -233,7 +234,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, days, who, normals, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, notes: $('notes').value }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -259,6 +260,7 @@ async function refreshState() {
   who = state.who;
   if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
   dinners = state.dinners;
+  dishes = state.dishes;
   days = state.days ?? {};
   normals = state.normals;
   if (document.activeElement !== $('notes')) $('notes').value = state.notes;
@@ -430,18 +432,62 @@ async function change(kind, method, body) {
 }
 function openDinner(n) {
   editing = n;
-  const current = dinners[dayKey(n)];
-  // What you ate lately comes first, then the standard list.
-  const used = Object.keys(dinners).sort().reverse().map((d) => dinners[d]);
-  const dishes = [...new Map([...used.slice(0, 40), ...DISHES].map((d) => [d.toLowerCase(), d])).values()].slice(0, 16);
-  $('dinner-title').textContent = `Abendessen am ${DAYS[weekday(n)]}`;
-  $('dishes').replaceChildren(...dishes.map((d) => el('button', { text: d, 'aria-pressed': String(d === current), onclick: () => setDinner(d) })));
-  $('own-dish').value = '';
+  $('dinner-day').textContent = long(n);
+  $('dish-search').value = '';
+  $('clear-dinner').hidden = !dinners[dayKey(n)];
+  removed = null;
+  $('dishes').classList.remove('deleting');
+  $('dishes').style.flexBasis = $('dinner').style.marginTop = '';
+  listDishes();
   $('dinner').showModal();
+  $('dishes').scrollTop = 0;
+  // Keeps its place and height while searching and deleting, so nothing jumps.
+  $('dinner').style.marginTop = $('dinner').getBoundingClientRect().top + 'px';
+  listHeight = $('dishes').offsetHeight;
+  $('dishes').style.flexBasis = listHeight + 'px';
+}
+let listHeight = 0; // of the whole list
+let removed = null; // dish that was just deleted
+const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const wanted = () => $('dish-search').value.trim().replace(/\s+/g, ' ');
+// The dishes that match the search, those that start with it first. Enter takes the first of those, or adds a new dish.
+function findDishes() {
+  const text = plain(wanted()), starts = (d) => plain(d).startsWith(text);
+  // The dish of this day always shows, also when it is not in the list any more.
+  const current = dinners[dayKey(editing)], all = !current || dishes.includes(current) ? dishes : [...dishes, current];
+  const found = all.filter((d) => plain(d).includes(text)).sort((a, b) => starts(b) - starts(a) || a.localeCompare(b, 'de'));
+  const same = found.find((d) => d.toLowerCase() === wanted().toLowerCase());
+  return { found, isNew: Boolean(text) && !same, enter: text ? same ?? found.find(starts) ?? wanted() : null };
+}
+function listDishes() {
+  const { found, isNew, enter } = findDishes(), current = dinners[dayKey(editing)];
+  $('dishes').replaceChildren(...found.map((d) => el('div', { class: d === enter ? 'dish enter' : 'dish' },
+    el('button', { 'aria-pressed': String(d === current), onclick: () => pickDish(d) }, el('span', { text: d }), ...(d === current ? [icon(CHECK)] : [])),
+    ...(dishes.includes(d) ? [el('button', { class: 'delete', 'aria-label': `${d} aus der Liste löschen`, title: 'Aus der Liste löschen', onclick: () => deleteDish(d) }, icon(CROSS))] : []))),
+  ...(isNew ? [el('button', { class: enter === wanted() ? 'new-dish enter' : 'new-dish', text: `+ „${wanted()}“ hinzufügen`, onclick: () => setDinner(wanted()) })] : []));
+  $('dish-status').textContent = removed ? `„${removed}“ gelöscht` : '';
+  $('undo-dish').hidden = !removed;
+  if (!$('dinner').open) return;
+  // The row for a new dish can need more room than the whole list had.
+  $('dishes').style.flexBasis = 0;
+  $('dishes').style.flexBasis = Math.max(listHeight, $('dishes').scrollHeight) + 'px';
+}
+function deleteDish(name) {
+  dishes = dishes.filter((d) => d !== name);
+  removed = name;
+  listDishes();
+  save('dish', { name, listed: false });
+}
+let heldDish = false; // the finger that started deleting is still down
+function pickDish(name) {
+  if (heldDish) return;
+  if ($('dishes').classList.contains('deleting')) $('dishes').classList.remove('deleting');
+  else setDinner(name);
 }
 function setDinner(name) {
   const day = dayKey(editing);
   if (name) dinners[day] = name; else delete dinners[day];
+  if (name && !dishes.some((d) => d.toLowerCase() === name.toLowerCase())) dishes.push(name);
   $('dinner').close();
   render();
   save('dinner/' + day, { name });
@@ -458,11 +504,6 @@ $('login').addEventListener('submit', async (event) => {
     $('login-error').textContent = error.status === 401 ? 'Das Passwort stimmt nicht.'
       : error.status === 429 ? 'Zu viele Versuche. Warte 15 Minuten.' : 'Der Planer ist nicht erreichbar. Versuche es noch einmal.';
   }
-});
-$('own').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const name = $('own-dish').value.trim();
-  if (name) setDinner(name);
 });
 $('open-settings').addEventListener('click', () => { listSettings(); $('settings').showModal(); });
 $('add-profile').addEventListener('click', () => editProfile(null));
@@ -520,6 +561,39 @@ $('photo-canvas').addEventListener('pointermove', (event) => {
   held = [event.clientX, event.clientY];
   drawPhoto();
 });
+for (const button of document.querySelectorAll('.round')) button.append(icon(CROSS));
+$('dish-search').addEventListener('input', () => { $('dishes').scrollTop = 0; listDishes(); });
+$('find').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { enter } = findDishes();
+  if (enter) setDinner(enter);
+});
+$('undo-dish').addEventListener('click', () => {
+  const name = removed;
+  dishes.push(name);
+  removed = null;
+  listDishes();
+  save('dish', { name, listed: true });
+});
+// A finger can't hover, so holding a dish shows the crosses.
+let hold = null;
+$('dishes').addEventListener('pointerdown', (event) => {
+  heldDish = false;
+  if (event.pointerType === 'mouse' || !event.target.closest('.dish')) return;
+  const { clientX: x, clientY: y } = event;
+  hold = { x, y, timer: setTimeout(() => { heldDish = true; $('dishes').classList.add('deleting'); }, 500) };
+});
+const letGo = () => clearTimeout(hold?.timer);
+$('dishes').addEventListener('pointermove', (event) => { if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) letGo(); });
+for (const kind of ['pointerup', 'pointercancel']) $('dishes').addEventListener(kind, letGo);
+$('dishes').addEventListener('contextmenu', (event) => { if (heldDish) event.preventDefault(); });
+// Keeps the window above the keyboard of a phone.
+const aboveKeyboard = () => {
+  const { height, offsetTop } = window.visualViewport;
+  $('dinner').style.setProperty('--visible', height + 'px');
+  $('dinner').style.setProperty('--keyboard', Math.max(0, innerHeight - height - offsetTop) + 'px');
+};
+for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, aboveKeyboard);
 $('clear-dinner').addEventListener('click', () => setDinner(''));
 $('notes').addEventListener('input', () => {
   clearTimeout(notesTimer);
@@ -540,7 +614,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, days = {}, who = who, normals = normals } = seen);
+    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals } = seen);
     $('notes').value = seen.notes;
     selected = lastToday = today();
     show('planner');
