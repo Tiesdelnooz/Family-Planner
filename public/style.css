@@ -41,18 +41,18 @@ nav, .month-head, .month-head div, .dialog-head { display: flex; align-items: ce
 .heads, #month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
 .heads { margin: .3rem 0 .25rem; font-size: .9rem; color: #55616c; }
 .heads b { font-weight: 400; }
-/* The month takes the height the notes leave. */
-aside .card:first-child { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-#month { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
-#month button { align-self: center; height: 100%; max-height: 3rem; border-radius: .5rem; text-align: center; }
+/* The month is only as tall as it needs, and the notes take the rest. On a low screen the month gives way first. */
+aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+#month { min-height: 0; grid-auto-rows: minmax(0, max(46px, 3.3rem)); }
+#month button { align-self: center; height: 100%; max-height: max(44px, 3rem); border-radius: .5rem; text-align: center; }
 #month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
 #month .out { color: #5b6772; }
 #month .in-week { background: #eceff2; }
 #month .now { background: var(--today); color: #17212b; font-weight: 700; }
 #month .busy::after { background: #7a55c4; }
 #month .now.busy::after { background: #17212b; }
-.notes { background: #fff3bf; flex: none; min-height: 11.5rem; max-height: 50%; display: flex; flex-direction: column; gap: .4rem; }
-#notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.125rem); line-height: 1.7; border-radius: .5rem; }
+.notes { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
+#notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.4rem); line-height: 1.6; border-radius: .5rem; }
 #notes::placeholder { color: #6b5d1f; }
 
 #week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
