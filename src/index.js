@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
+import { isEveryone, MAX_PEOPLE } from '../public/who.js';
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
@@ -7,8 +8,6 @@ const DISHES = ['Curry', 'Pfannkuchen', 'Wraps'];
 const MAX_DISHES = 200;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
-const MAX_PROFILES = 8;
-const MAX_WHO = 6;
 const MAX_PER_DAY = 4;
 
 const json = (body, status = 200, headers = {}) =>
@@ -20,6 +19,8 @@ async function sign(password) {
   const mac = await crypto.subtle.sign('HMAC', key, enc.encode('family-planner-session-v1'));
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 function same(a, b) {
   if (a.length !== b.length) return false;
@@ -46,9 +47,28 @@ export class FamilyStore extends DurableObject {
     `);
     // The first version kept a single week for all dates.
     this.sql.exec("INSERT INTO normal_weeks (since, week) SELECT '0000-01-01', value FROM settings WHERE name = 'normal_week' AND NOT EXISTS (SELECT 1 FROM normal_weeks)");
-    if (!this.has('who')) {
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('who') WHERE name = 'profile'").toArray().length) {
+      this.sql.exec('ALTER TABLE who ADD COLUMN profile INTEGER'); // the person's name tag, if they have one
+    }
+    const isNew = !this.has('who');
+    if (isNew) {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
       this.set('who');
+    }
+    // The CALENDARS secret fills the name tags once. After that, only the settings menu changes them.
+    const first = this.has('own_profiles') ? [] : parseCalendars(env.CALENDARS);
+    if (first.length) {
+      first.forEach((p, i) => this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', p.name, p.url, i));
+      this.set('own_profiles');
+    }
+    if (!this.has('joined')) {
+      // Name tags and people used to be separate lists. Mama and Papa are the parents whose name tag has the same colour.
+      if (!isNew) {
+        this.sql.exec(`UPDATE who SET profile = (SELECT id FROM profiles p WHERE p.colour = who.colour AND NOT EXISTS (SELECT 1 FROM who w WHERE lower(w.name) = lower(p.name)))
+          WHERE (id = 'mama' AND name = 'Mama' AND colour = 0) OR (id = 'papa' AND name = 'Papa' AND colour = 1)`);
+      }
+      this.joinPeople();
+      this.set('joined');
     }
     // The list starts with three examples.
     if (!this.has('dishes')) {
@@ -90,9 +110,37 @@ export class FamilyStore extends DurableObject {
     if (name) this.sql.exec('INSERT INTO dinners (date, name) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET name = ?2', date, name);
     else this.sql.exec('DELETE FROM dinners WHERE date = ?', date);
   }
-  // photo is the version of the photo, or 0 without one.
+  // Everyone with a name tag is a person who can be there on a day, with the same name and colour.
+  joinPeople() {
+    const tags = this.profiles();
+    for (const w of this.who()) {
+      if (w.profile && !tags.some((p) => p.id === w.profile && !isEveryone(p.name))) this.sql.exec('UPDATE who SET profile = NULL WHERE id = ?', w.id);
+    }
+    for (const p of tags.filter((t) => !isEveryone(t.name))) {
+      const list = this.who();
+      const person = list.find((w) => w.profile === p.id) ?? list.find((w) => !w.profile && sameName(w.name, p.name));
+      if (person) this.sql.exec('UPDATE who SET profile = ?, name = ?, colour = ? WHERE id = ?', p.id, p.name, p.colour, person.id);
+      else this.addPerson(p.name, p.colour, '', p.id);
+    }
+    // People without a name tag make way for a tag with their colour.
+    for (const w of this.who()) {
+      const others = [...tags, ...this.who().filter((x) => x.id !== w.id)];
+      if (!w.profile && others.some((x) => x.colour === w.colour)) this.sql.exec('UPDATE who SET colour = ? WHERE id = ?', freeColour(others), w.id);
+    }
+  }
+  addPerson(name, colour, photo, profile) {
+    const { seq } = this.sql.exec('INSERT INTO who (name, colour, photo, profile) VALUES (?, ?, ?, ?) RETURNING seq', name, colour, photo, profile).one();
+    this.sql.exec("UPDATE who SET id = 'p' || seq WHERE seq = ?", seq);
+    return 'p' + seq;
+  }
+  // All people, and the name tags that aren't a person.
+  everybody() {
+    const list = this.who();
+    return [...list, ...this.profiles().filter((p) => !list.some((w) => w.profile === p.id))];
+  }
+  // photo is the version of the photo, or 0 without one. profile is the id of the name tag, if any.
   who() {
-    return this.sql.exec("SELECT id, name, colour, CASE photo WHEN '' THEN 0 ELSE rev END AS photo FROM who ORDER BY seq").toArray();
+    return this.sql.exec("SELECT id, name, colour, profile, CASE photo WHEN '' THEN 0 ELSE rev END AS photo FROM who ORDER BY seq").toArray();
   }
   photo(id) {
     return this.sql.exec('SELECT photo FROM who WHERE id = ?', id).toArray()[0]?.photo;
@@ -100,21 +148,30 @@ export class FamilyStore extends DurableObject {
   // Days keep the id of a removed person. It is never used again, so nobody else shows up there.
   // Someone new is there on the given day at once.
   changeWho(action, id, name, photo, day) {
-    const list = this.who();
-    if (action !== 'add' && !list.some((w) => w.id === id)) return 'not_found';
+    const list = this.everybody(), old = this.who().find((w) => w.id === id);
+    if (action !== 'add' && !old) return 'not_found';
     if (action === 'remove') {
-      this.sql.exec('DELETE FROM who WHERE id = ?', id);
+      if (this.profiles().some((p) => p.id === old.profile && p.url)) return 'has_calendar';
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec('DELETE FROM who WHERE id = ?', id);
+        if (old.profile) this.sql.exec('DELETE FROM profiles WHERE id = ?', old.profile);
+      });
       return '';
     }
-    if (action === 'add' && list.length >= MAX_WHO) return 'too_many';
+    if (action === 'add' && list.length >= MAX_PEOPLE) return 'too_many';
     if (day && this.thereOn(day).length >= MAX_PER_DAY) return 'day_full';
-    if (list.some((w) => w.id !== id && w.name.toLowerCase() === name.toLowerCase())) return 'same_name';
+    if (list.some((w) => w.id !== id && sameName(w.name, name))) return 'same_name';
     if (action === 'add') {
-      const { seq } = this.sql.exec('INSERT INTO who (name, colour, photo) VALUES (?, ?, ?) RETURNING seq', name, freeColour(list), photo ?? '').one();
-      this.sql.exec("UPDATE who SET id = 'p' || seq WHERE seq = ?", seq);
-      if (day) this.setDay(day, [...this.thereOn(day), 'p' + seq]);
+      const added = this.addPerson(name, freeColour(list), photo ?? '', null);
+      if (day) this.setDay(day, [...this.thereOn(day), added]);
     } else {
-      this.sql.exec('UPDATE who SET name = ?1, photo = COALESCE(?2, photo), rev = rev + (?2 IS NOT NULL) WHERE id = ?3', name, photo ?? null, id);
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec('UPDATE who SET name = ?1, photo = COALESCE(?2, photo), rev = rev + (?2 IS NOT NULL) WHERE id = ?3', name, photo ?? null, id);
+        if (old.profile && old.name !== name) {
+          this.sql.exec('UPDATE profiles SET name = ?, rev = rev + 1 WHERE id = ?', name, old.profile);
+          this.joinPeople();
+        }
+      });
     }
     return '';
   }
@@ -159,31 +216,28 @@ export class FamilyStore extends DurableObject {
   setNotes(text) {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
   }
-  // The CALENDARS secret counts until the first change in the settings menu. After that, only this table does.
-  profiles(secret) {
-    if (this.has('own_profiles')) {
-      return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY id').toArray();
-    }
-    return parseCalendars(secret).map((p, i) => ({ id: i + 1, ...p, colour: i, rev: 1 }));
+  profiles() {
+    return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY id').toArray();
   }
-  changeProfile(secret, action, id, name, url) {
-    const list = this.profiles(secret);
+  // Without their name tag, a person stays as someone without a calendar, so their days and photo aren't lost.
+  changeProfile(action, id, name, url) {
+    const list = this.profiles(), people = this.who();
     const old = list.find((p) => p.id === id);
     if (action !== 'add' && !old) return 'not_found';
-    if (action === 'add' && list.length >= MAX_PROFILES) return 'too_many';
     const others = list.filter((p) => p !== old);
+    // Someone without a name tag gets this one when it has their name.
+    const person = action === 'remove' ? null : people.find((w) => !w.profile && sameName(w.name, name));
     if (action !== 'remove') {
-      if (others.some((p) => p.name.toLowerCase() === name.toLowerCase())) return 'same_name';
+      if (others.some((p) => sameName(p.name, name)) || (person && people.some((w) => w.profile === id))) return 'same_name';
       if (url && others.some((p) => p.url === url)) return 'same_link';
     }
+    if (action === 'add' && !person && this.everybody().length >= MAX_PEOPLE) return 'too_many';
     this.ctx.storage.transactionSync(() => {
-      if (!this.has('own_profiles')) {
-        for (const p of list) this.sql.exec('INSERT INTO profiles (id, name, url, colour) VALUES (?, ?, ?, ?)', p.id, p.name, p.url, p.colour);
-        this.set('own_profiles');
-      }
       if (action === 'remove') this.sql.exec('DELETE FROM profiles WHERE id = ?', id);
       else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, id);
-      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', freeColour(list));
+      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', person?.colour ?? freeColour(this.everybody()));
+      if (!this.has('own_profiles')) this.set('own_profiles');
+      this.joinPeople();
     });
     return '';
   }
@@ -259,7 +313,7 @@ async function changeProfile(request, env, action, id) {
       if (!url || !(await isCalendar(url))) return json({ error: 'bad_link' }, 400);
     }
   }
-  const error = await store(env).changeProfile(env.CALENDARS, action, id, name, url);
+  const error = await store(env).changeProfile(action, id, name, url);
   return result(error);
 }
 const result = (error) => (error ? json({ error }, error === 'not_found' ? 404 : 409) : json({ ok: true }));
@@ -294,16 +348,16 @@ async function api(request, env, path) {
   if (route === 'GET /api/config') {
     return json({
       timeZone: env.TIME_ZONE || 'Europe/Amsterdam',
-      people: (await store(env).profiles(env.CALENDARS)).map(({ id, name, url, colour, rev }) => ({ id, name, calendar: Boolean(url), colour, rev }))
+      people: (await store(env).profiles()).map(({ id, name, url, colour, rev }) => ({ id, name, calendar: Boolean(url), colour, rev }))
     });
   }
   // By place in the list: for pages that were opened before tags had an id.
   const cal = route.match(/^GET \/api\/calendar\/(\d+)$/);
-  if (cal) return calendar((await store(env).profiles(env.CALENDARS))[Number(cal[1])]);
+  if (cal) return calendar((await store(env).profiles())[Number(cal[1])]);
   const profile = path.match(/^\/api\/profiles\/(\d+)(\/calendar)?$/);
   if (profile) {
     const id = Number(profile[1]);
-    if (profile[2] && request.method === 'GET') return calendar((await store(env).profiles(env.CALENDARS)).find((p) => p.id === id));
+    if (profile[2] && request.method === 'GET') return calendar((await store(env).profiles()).find((p) => p.id === id));
     if (!profile[2] && request.method === 'PUT') return changeProfile(request, env, 'edit', id);
     if (!profile[2] && request.method === 'DELETE') return changeProfile(request, env, 'remove', id);
   }

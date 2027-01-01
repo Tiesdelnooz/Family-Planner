@@ -1,12 +1,11 @@
 import ICAL from './vendor/ical.js';
 import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { iconFor } from './icons.js';
-import { FACES, WHO_COLOURS } from './who.js';
+import { COLOURS, FACES, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const COLOURS = ['#cfe3ff', '#ffd9a8', '#c9efd2', '#e6d8fb', '#ffd3dc', '#c5ecee'];
 const CACHE = 'family-planner-last-seen';
 
 let config = { people: [], timeZone: 'Europe/Amsterdam' };
@@ -79,7 +78,7 @@ function faceOf(w) {
   svg.append(letter);
   return svg;
 }
-const whoColour = (w) => WHO_COLOURS[w.colour % WHO_COLOURS.length];
+const whoColour = (w) => COLOURS[w.colour % COLOURS.length];
 class ApiError extends Error {
   constructor(status, body) { super(body.error || 'failed'); this.status = status; this.body = body; }
 }
@@ -102,7 +101,7 @@ function show(id) {
   for (const part of ['login', 'setup', 'planner']) $(part).hidden = part !== id;
 }
 
-function isFamily(e) { return /^(alle|everyone|family|iedereen|familie|gezin|allemaal|samen)$/i.test(config.people[e.person]?.name || ''); }
+function isFamily(e) { return isEveryone(config.people[e.person]?.name || ''); }
 const eventsOn = (n) => events[dayKey(n)] || [];
 
 function render() {
@@ -126,10 +125,7 @@ function render() {
   $('status').hidden = !messages.length;
   $('status').textContent = messages.join(' ');
 
-  // Today is wider than the other days, and its name has the colours of who is there.
-  const colours = coloursOf(now);
-  $('planner').style.setProperty('--today', colours[0]);
-  $('planner').style.setProperty('--today-all', `linear-gradient(90deg, ${colours[0]} ${colours[1]}%, ${colours[2]} ${colours[1]}% ${colours[3]}%, ${colours[4]} ${colours[3]}%)`);
+  // Today is wider than the other days.
   $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
   $('week').replaceChildren(...DAYS.map((day, i) => {
     const n = monday + i, dinner = dinners[dayKey(n)], isToday = n === now;
@@ -159,14 +155,6 @@ function render() {
 const thereOn = (n) => days[dayKey(n)] ?? normals.findLast((x) => x.since <= dayKey(n)).week[weekday(n)];
 // Daycare comes first in the day, whoever picks the kids up comes after it.
 const peopleOn = (n) => who.filter((w) => thereOn(n).includes(w.id)).sort((a, b) => isDaycare(b) - isDaycare(a));
-// Colours above the faces of today: colour, where it ends, colour, where that ends, colour.
-function coloursOf(n) {
-  const c = peopleOn(n).map(whoColour);
-  if (!c.length) return [NOBODY, 100, NOBODY, 100, NOBODY];
-  if (c.length === 3) return [c[0], 33.33, c[1], 66.67, c[2]];
-  return [c[0], c.length > 1 ? 50 : 100, c[1] ?? c[0], 100, c[1] ?? c[0]];
-}
-const NOBODY = '#cdeceb';
 function whoTile(n, day) {
   const list = peopleOn(n);
   const names = list.map((w) => w.name);
@@ -174,13 +162,15 @@ function whoTile(n, day) {
     class: list.length ? 'who' : 'who empty', 'data-count': list.length, onclick: () => openWho(n),
     'aria-label': `${day}: ${list.length > 1 && isDaycare(list[0]) ? `${names[0]}, danach ${names.slice(1).join(' und ')}` : names.join(' und ') || 'auswählen, wer da ist'}`
   }, ...(list.length ? list.map((w) => {
-    const node = el('span', { class: 'band' }, faceOf(w));
-    node.style.background = whoColour(w);
+    const node = faceOf(w);
+    node.style.setProperty('--c', whoColour(w));
+    node.style.setProperty('--ring', RINGS[w.colour % RINGS.length]);
     return node;
   }) : [el('span', { text: '+ Wer?' })]));
 }
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 
+const CALENDAR = 'M4 6.500h16V20H4zM4 11h16M8.500 4v4M15.500 4v4';
 const CROSS = 'M6 6l12 12M18 6L6 18';
 const BACK = 'M14.500 5l-7 7 7 7';
 const PLUS = 'M12 5v14M5 12h14';
@@ -349,8 +339,11 @@ function openWindow(dialog, active = dialog) {
   active.focus();
 }
 // The window for who is there on a day. It also changes the people and the normal week.
-const MAX_WHO = 6, MAX_PER_DAY = 4;
+const MAX_PER_DAY = 4;
 let whoDay;
+const isListFull = () => who.length + config.people.filter((p) => isEveryone(p.name)).length >= MAX_PEOPLE;
+// The calendar settings decide about these people, so they can't be removed here.
+const hasCalendar = (w) => config.people.some((p) => p.id === w.profile && p.calendar);
 const isFull = () => peopleOn(whoDay).length >= MAX_PER_DAY;
 function openWho(n) {
   whoDay = n;
@@ -373,15 +366,15 @@ function showWho(view) {
   if (view === 'list') listWho();
   if (view === 'edit') {
     $('is-normal').hidden = $('follow-normal').hidden = true;
-    $('who-list').replaceChildren(...who.map((w) => el('button', { class: 'person', colour: whoColour(w), 'aria-label': `${w.name} ändern`, onclick: () => editPerson(w) },
-      faceOf(w), el('b', { text: w.name }), icon(PENCIL))), ...newPerson());
-    if (isFull() && who.length < MAX_WHO) $('who-line').textContent += `. Am ${DAYS[weekday(whoDay)]} sind schon ${MAX_PER_DAY} da`;
+    $('who-list').replaceChildren(...who.map((w) => el('button', { class: 'person', colour: whoColour(w), 'aria-label': `${w.name} ändern${hasCalendar(w) ? ', mit Kalender verbunden' : ''}`, onclick: () => editPerson(w) },
+      faceOf(w), el('b', { text: w.name }), ...(hasCalendar(w) ? [icon(CALENDAR)] : []), icon(PENCIL))), ...newPerson());
+    if (isFull() && !isListFull()) $('who-line').textContent += `. Am ${DAYS[weekday(whoDay)]} sind schon ${MAX_PER_DAY} da`;
   }
   $('who').focus();
 }
 // Someone new is there on this day at once, so there has to be room for them.
 function newPerson() {
-  if (who.length >= MAX_WHO) return [];
+  if (isListFull()) return [];
   const button = el('button', { id: 'add-person', class: 'person', onclick: () => editPerson(null) }, el('span', {}, icon(PLUS)), el('b', { text: 'Neue Person' }));
   button.disabled = isFull();
   return [button];
@@ -467,6 +460,9 @@ function editProfile(p) {
 }
 function editPerson(w) {
   openForm('person', w);
+  const fixed = Boolean(w && hasCalendar(w));
+  if (fixed) $('remove-person').hidden = true;
+  $('linked').hidden = !fixed;
   $('save-person').textContent = w ? 'Speichern' : 'Hinzufügen';
   $('save-person').disabled = !w;
   photo = undefined;
@@ -504,6 +500,7 @@ const SETTINGS_ERRORS = {
   same_name: 'Diesen Namen gibt es schon.',
   same_link: 'Dieser Link gehört schon zu einem anderen Namen.',
   day_full: `An einem Tag sind höchstens ${MAX_PER_DAY} Personen da.`,
+  has_calendar: 'Ist mit einem Kalender verbunden. Entferne ihn zuerst in den Einstellungen.',
   too_many: 'Mehr passen nicht. Entferne zuerst jemanden.',
   not_found: 'Diesen Namen gibt es nicht mehr.'
 };
@@ -515,7 +512,7 @@ async function change(kind, method, body) {
   try {
     await lastSave; // a day changed just before counts too
     await api(path, method, body);
-    await refresh(kind === 'profile');
+    await refresh(kind !== 'normal'); // a person can have a name tag
     if (kind === 'profile') listSettings();
     else showWho(changing || kind === 'normal' ? 'edit' : 'list');
   } catch (error) {
@@ -603,6 +600,7 @@ $('login').addEventListener('submit', async (event) => {
 });
 $('open-settings').addEventListener('click', () => { listSettings(); openWindow($('settings')); });
 $('add-profile').addEventListener('click', () => editProfile(null));
+$('linked').prepend(icon(CALENDAR));
 $('open-normal').addEventListener('click', openNormal);
 $('normal').addEventListener('submit', (event) => { event.preventDefault(); change('normal', 'PUT', { week: draft }); });
 $('edit-who').addEventListener('click', () => showWho('edit'));

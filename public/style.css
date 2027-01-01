@@ -24,8 +24,8 @@ header { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 header nav { margin-left: -.6rem; gap: .25rem; }
 /* Wide enough for the longest title, so the arrows stay put while tapping through the weeks. */
 header h1 { min-width: 21.25rem; text-align: center; text-wrap: balance; }
-nav, .month-head, .month-head div, .dialog-head { display: flex; align-items: center; }
-.month-head, .dialog-head { justify-content: space-between; gap: 1rem; }
+nav, .month-head, .month-head div { display: flex; align-items: center; }
+.month-head { justify-content: space-between; gap: 1rem; }
 .month-head { gap: 0; white-space: nowrap; }
 .month-head h2 { font-size: 1.15rem; }
 .arrow { width: max(44px, 2.75rem); height: max(44px, 2.75rem); display: grid; place-items: center; border-radius: .75rem; }
@@ -52,7 +52,7 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 #month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
 #month .out { color: #5b6772; }
 #month .in-week { background: #eceff2; }
-#month .now { background: var(--today); color: #17212b; font-weight: 700; }
+#month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
 #month .busy::after { background: #7a55c4; }
 #month .now.busy::after { background: #17212b; }
 .notes { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
@@ -76,32 +76,32 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 .day h3 span { display: flex; align-items: center; gap: .25rem; white-space: pre; }
 .day h3 svg { width: 1rem; height: 1rem; stroke-width: 2.6; }
 .day h3 i { font-style: normal; }
-.day.now { box-shadow: 0 .4rem 1.4rem rgb(23 33 43 / .12); }
-.now h3 { height: 5.1rem; margin-bottom: -.5rem; border-radius: .85rem .85rem 0 0; background: var(--today-all); }
+.day.now { box-shadow: 0 .4rem 1.4rem rgb(23 33 43 / .12); outline: 3px solid #9ac3fc; outline-offset: -3px; }
 .now h3 span { gap: 0; }
 .now h3 .full { font-size: min(2rem, 15.5cqi); }
 .now .short, .day:not(.now) .full { display: none; }
 
-/* Who the kids are with: a band per person, below each other, and beside each other today. */
-.who { flex: none; height: 11rem; width: 100%; border-radius: .85rem; overflow: hidden; display: flex; flex-direction: column; --s: min(5.75rem, 88cqi); }
-/* Today is as tall as its faces need, with the same space around them. */
-.now .who { height: auto; padding: .4rem 0 .9rem; flex-direction: row; border-radius: 0 0 .85rem .85rem; --s: 9.2rem; }
-.who.empty { background: #f1f3f6; color: #1d4ed8; align-items: center; justify-content: center; }
-/* One background behind name and faces, so their colours meet exactly. */
-.now .who:not(.empty) { background: var(--today-all); }
-.now .who:is([data-count="1"], [data-count="2"], [data-count="3"]) .band { background: none !important; }
-.now .who.empty { background: var(--today); }
-.now .who.empty span { padding: .4rem .9rem; border-radius: 2rem; background: #fff; font-weight: 600; }
+/* Who the kids are with: overlapping pictures, below each other, and beside each other today. */
+.who { flex: none; height: 11rem; width: 100%; border-radius: .85rem; display: flex; flex-direction: column; align-items: center; justify-content: center; --s: min(5.75rem, 88cqi); --over: calc(var(--s) * -.17); }
+/* Today is as tall as its pictures need, with the same space around them. */
+.now .who { height: auto; padding: .2rem 0 .5rem; flex-direction: row; --s: 6.75rem; }
+.who.empty { background: #f1f3f6; color: #1d4ed8; }
+.now .who.empty { padding: 1.1rem 0; font-weight: 600; }
 .past .who { opacity: .45; }
 .past .who.empty { opacity: 1; color: inherit; }
-.band { flex: 1; display: flex; align-items: center; justify-content: center; }
 .face { flex: none; object-fit: cover; border-radius: 50%; background: #fff; stroke-width: 2.6; }
-.who .face { width: var(--s); height: var(--s); }
-.who[data-count="2"] { --s: 4.6rem; }
-.who[data-count="3"] { --s: 3.2rem; }
-.who:is([data-count="4"], [data-count="5"], [data-count="6"]) { --s: min(2.9rem, 42cqi); display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
-.now .who:is([data-count="4"], [data-count="5"], [data-count="6"]) { padding: 0; grid-auto-rows: 4rem; }
-.who[data-count="5"] .band:last-child { grid-column: 1 / -1; }
+.who .face { width: var(--s); height: var(--s); border: .25rem solid var(--ring); background: var(--c); box-shadow: 0 0 0 2px #fff; }
+.past .who .face { box-shadow: 0 0 0 2px #eceff2; }
+.who .face + .face { margin-top: var(--over); }
+.now .who .face + .face { margin: 0 0 0 var(--over); }
+.who[data-count="2"] { --s: min(5.5rem, 86cqi); }
+.who[data-count="3"] { --s: 4.1rem; }
+.who[data-count="4"] { --s: 3.1rem; }
+.now .who[data-count="2"] { --s: min(5.75rem, 50cqi); }
+.now .who[data-count="3"] { --s: min(4.75rem, 36cqi); }
+.now .who[data-count="4"] { --s: min(3.75rem, 27cqi); }
+/* Days from before there was a limit. */
+.who:is([data-count="5"], [data-count="6"]), .now .who:is([data-count="5"], [data-count="6"]) { --s: min(2.15rem, 19cqi); }
 
 .events { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .45rem; scrollbar-width: none; }
 .event { flex: none; width: 100%; padding: .5rem; border-radius: .7rem; background: #f1f3f6; display: flex; flex-direction: column; gap: .25rem; }
@@ -134,8 +134,9 @@ dialog > * { flex: none; }
 .sheet[open] { gap: 1.5rem; }
 #dinner { overflow: hidden; }
 .top { display: flex; justify-content: space-between; gap: 1rem; }
-.sheet h2 { font-size: 1.65rem; line-height: 2rem; font-weight: 800; letter-spacing: -.01em; }
+.sheet h2, #settings h2 { font-size: 1.65rem; line-height: 2rem; font-weight: 800; letter-spacing: -.01em; }
 .sheet .top p { margin-top: .25rem; font-size: 1.06rem; color: #55616c; }
+#settings .top { align-items: center; }
 dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); padding: 0; border-radius: 50%; background: #f1f3f6; display: grid; place-items: center; }
 .round svg { width: 1.4rem; height: 1.4rem; stroke-width: 2.2; }
 #dish-search { display: block; width: 100%; height: var(--row); padding: 0 1.25rem 0 3.1rem; border: 1.5px solid #758391; border-radius: .9rem; appearance: none; background: #fff; }
@@ -178,7 +179,7 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 .person:has(:checked), button.person { background: var(--c); }
 .person .face, .person span { flex: none; width: 3.75rem; height: 3.75rem; }
 .person b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
-.person > svg:last-child { flex: none; width: 1.4rem; height: 1.4rem; }
+.person > svg { flex: none; width: 1.4rem; height: 1.4rem; }
 .person input { flex: none; width: 1.75rem; height: 1.75rem; margin: 0; padding: 0; appearance: none; border: 2px solid #758391; border-radius: 50%; background: #fff; cursor: inherit; }
 .person :checked { border-color: #1d4ed8; background: #1d4ed8; }
 .person input + svg:last-child { position: absolute; right: 1.4rem; width: 1.15rem; height: 1.15rem; stroke-width: 3.2; color: #fff; pointer-events: none; }
@@ -209,6 +210,8 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 #person > .error, #who .actions { grid-column: 1 / -1; }
 #who .actions { justify-content: flex-end; }
 #who .actions .primary { min-height: max(44px, 3rem); padding: 0 1.4rem; border-radius: .9rem; }
+#linked { margin: 0 auto 0 0; align-self: center; display: flex; align-items: center; gap: .5rem; color: #44505c; }
+#linked svg { flex: none; width: 1.4rem; height: 1.4rem; }
 #who .actions .danger { margin: 0 auto 0 0; }
 #who .actions .danger:not(.sure) { margin-left: -1rem; }
 .primary:disabled { opacity: .4; }
@@ -227,7 +230,7 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
   #person { column-gap: 1rem; }
   #photo-now, #photo-canvas { width: 6.5rem; height: 6.5rem; }
   #normal-week div { gap: .35rem; }
-  #normal-week .face { width: 2.1rem; height: 2.1rem; }
+  #normal-week .face { width: min(2.1rem, 80%); height: auto; aspect-ratio: 1; }
 }
 h3 { margin: 0; font-size: 1.1rem; }
 #settings-list, #profile { display: grid; gap: .75rem; }
@@ -265,14 +268,12 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .now .short { display: block; }
   .now .full, .now i { display: none; }
   .who, .events { grid-column: 2; }
-  .now h3 { margin: 0; border-radius: .85rem; background: var(--today); }
-  .now .who.empty span { all: unset; }
-  .who, .now .who { border-radius: .85rem; height: 4.4rem; padding: 0; flex-direction: row; --s: 3.7rem; }
-  .who:is([data-count="2"], [data-count="3"]) { --s: 3rem; }
-  .who:is([data-count="4"], [data-count="5"], [data-count="6"]) { --s: 2rem; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; }
-  .who[data-count="4"] { grid-template-columns: 1fr 1fr; }
-  .now .who { grid-auto-rows: 1fr !important; }
-  .who[data-count="5"] .band:last-child { grid-column: auto; }
+  .who, .now .who { height: 4.4rem; padding: 0; flex-direction: row; }
+  .who:is([data-count="1"], [data-count="2"]), .now .who:is([data-count="1"], [data-count="2"]) { --s: 4rem; }
+  .who[data-count="3"], .now .who[data-count="3"] { --s: 3.6rem; }
+  .who[data-count="4"], .now .who[data-count="4"] { --s: 2.75rem; }
+  .who:is([data-count="5"], [data-count="6"]), .now .who:is([data-count="5"], [data-count="6"]) { --s: 1.85rem; }
+  .who .face + .face { margin: 0 0 0 var(--over); }
   .dinner { grid-column: 3; }
   .events { overflow: visible; }
   .now .event { padding: .5rem; font-size: inherit; }
