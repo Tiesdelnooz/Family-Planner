@@ -28,9 +28,32 @@ export function photoBytes(text) {
   try { return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); } catch { return null; }
 }
 
-export function tomorrow(timeZone, now = new Date()) {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-  return new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
+export const today = (timeZone, now = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+export const tomorrow = (timeZone, now) => new Date(Date.parse(today(timeZone, now)) + 86400000).toISOString().slice(0, 10);
+
+const isDate = (text) => typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text) && new Date(text).getTime() > 0 && new Date(text).toISOString().startsWith(text);
+// What changes about a to-do: only the fields that were sent. Returns null when something is wrong.
+export function readTodo(body) {
+  if (!body || typeof body !== 'object') return null;
+  if (body.gone === true) return { gone: true };
+  const out = {};
+  if (body.isNew === true) out.isNew = true;
+  if ('text' in body) {
+    out.text = typeof body.text === 'string' ? body.text.trim().replace(/\s+/g, ' ') : '';
+    if (!out.text || out.text.length > 100) return null;
+  }
+  for (const field of ['since', 'due', 'done']) {
+    if (!(field in body)) continue;
+    if (!isDate(body[field]) && (body[field] !== null || field === 'since')) return null;
+    out[field] = body[field];
+  }
+  if ('someday' in body) {
+    if (typeof body.someday !== 'boolean') return null;
+    out.someday = body.someday;
+  }
+  if (out.isNew ? !out.text || !out.since : !Object.keys(out).length) return null;
+  return out;
 }
 // Monday is 0.
 export const weekdayOf = (date) => (new Date(date).getUTCDay() + 6) % 7;
