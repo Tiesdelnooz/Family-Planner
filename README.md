@@ -20,8 +20,8 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 ## How names and colours work
 
 - The settings button at the top right adds, renames and removes names, and changes their calendar links. After the first change there, the planner no longer reads `CALENDARS`. A saved link is never shown again.
-- The same menu manages the people on the day tiles, each with an optional photo. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
-- *Normale Woche* in that menu sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Zurück zur normalen Woche* in a day's menu lets that day follow the normal week again.
+- Tapping the faces of a day opens the window for who is there, at most four people a day. *Neue Person* adds someone, who is then there on that day at once. *Bearbeiten* changes or removes people, six at most, each with an optional photo. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
+- *Normale Woche ändern* under *Bearbeiten* sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Zurück zur normalen Woche* in a day's menu lets that day follow the normal week again.
 - Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal.
 - Every event looks the same. Only the small circle with the person's initial has their colour.
 - Today's name has the colour of whoever is there, or a calm blue-green when nobody is chosen.

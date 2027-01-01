@@ -74,13 +74,39 @@
   </div>
 </dialog>
 
-<dialog id="who" class="sheet" aria-labelledby="who-title who-day">
-  <div class="top"><div><h2 id="who-title">Wer ist da?</h2><p id="who-day"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
+<dialog id="who" class="sheet" aria-labelledby="who-title who-line">
+  <div class="top"><button class="round" id="who-back" aria-label="Zurück"></button><div><h2 id="who-title"></h2><p id="who-line" aria-live="polite"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
   <div id="who-list"></div>
-  <div class="foot">
+  <div id="who-foot" class="foot">
+    <button id="edit-who" class="plain">Bearbeiten</button>
     <p id="is-normal">Wie in der normalen Woche</p>
     <button id="follow-normal" class="plain">Zurück zur normalen Woche</button>
+    <button id="open-normal" class="plain">Normale Woche ändern</button>
   </div>
+  <form id="person">
+    <div id="photo">
+      <button type="button" id="photo-now" aria-label="Foto auswählen"></button>
+      <canvas id="photo-canvas" width="320" height="320"></canvas>
+      <button type="button" class="plain" id="choose-photo"></button>
+      <input id="photo-file" type="file" accept="image/*" hidden>
+    </div>
+    <div id="person-fields">
+      <label for="person-name">Name</label>
+      <input id="person-name" maxlength="20" autocomplete="off" required>
+      <label id="photo-zoom-label">Foto verschieben, Größe ändern <input id="photo-zoom" type="range" min="1" max="6" step="0.05"></label>
+      <button type="button" class="plain" id="remove-photo">Foto entfernen</button>
+    </div>
+    <p id="person-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="danger" id="remove-person">Entfernen</button>
+      <button class="primary" id="save-person"></button>
+    </div>
+  </form>
+  <form id="normal">
+    <div id="normal-week"></div>
+    <p id="normal-error" class="error" role="alert"></p>
+    <div class="actions"><button class="primary">Speichern</button></div>
+  </form>
 </dialog>
 
 <dialog id="settings" aria-labelledby="settings-title">
@@ -89,12 +115,6 @@
     <h3>Namen und Kalender</h3>
     <div id="profiles"></div>
     <button id="add-profile" class="soft">+ Name hinzufügen</button>
-    <h3>Wer ist da?</h3>
-    <div id="persons"></div>
-    <div class="actions">
-      <button id="add-person" class="soft">+ Person hinzufügen</button>
-      <button id="open-normal" class="soft">Normale Woche</button>
-    </div>
   </div>
   <form id="profile" hidden>
     <h3 id="profile-title"></h3>
@@ -108,39 +128,6 @@
       <button class="primary">Speichern</button>
       <button type="button" class="soft" id="cancel-profile">Zurück</button>
       <button type="button" class="danger" id="remove-profile">Entfernen</button>
-    </div>
-  </form>
-  <form id="normal" hidden>
-    <h3>Normale Woche</h3>
-    <p class="hint">Tippe an, wer an welchem Tag normalerweise da ist. Änderungen gelten ab morgen. Tage, die du im Planer anders eingestellt hast, bleiben so.</p>
-    <div id="normal-week"></div>
-    <p id="normal-error" class="error" role="alert"></p>
-    <div class="actions">
-      <button class="primary">Speichern</button>
-      <button type="button" class="soft" id="close-normal">Zurück</button>
-    </div>
-  </form>
-  <form id="person" hidden>
-    <h3 id="person-title"></h3>
-    <label for="person-name">Name</label>
-    <input id="person-name" maxlength="20" autocomplete="off" required>
-    <div id="photo">
-      <div id="photo-now"></div>
-      <canvas id="photo-canvas" width="320" height="320" hidden></canvas>
-      <div>
-        <div class="actions">
-          <button type="button" class="soft" id="choose-photo">Foto auswählen</button>
-          <button type="button" class="soft" id="remove-photo">Foto entfernen</button>
-        </div>
-        <input id="photo-file" type="file" accept="image/*" hidden>
-        <label id="photo-zoom-label">Verschiebe das Foto mit dem Finger. Größe: <input id="photo-zoom" type="range" min="1" max="6" step="0.05"></label>
-      </div>
-    </div>
-    <p id="person-error" class="error" role="alert"></p>
-    <div class="actions">
-      <button class="primary">Speichern</button>
-      <button type="button" class="soft" id="cancel-person">Zurück</button>
-      <button type="button" class="danger" id="remove-person">Entfernen</button>
     </div>
   </form>
 </dialog>

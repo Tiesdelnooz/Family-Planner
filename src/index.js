@@ -9,6 +9,7 @@ const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
 const MAX_PROFILES = 8;
 const MAX_WHO = 6;
+const MAX_PER_DAY = 4;
 
 const json = (body, status = 200, headers = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -97,7 +98,8 @@ export class FamilyStore extends DurableObject {
     return this.sql.exec('SELECT photo FROM who WHERE id = ?', id).toArray()[0]?.photo;
   }
   // Days keep the id of a removed person. It is never used again, so nobody else shows up there.
-  changeWho(action, id, name, photo) {
+  // Someone new is there on the given day at once.
+  changeWho(action, id, name, photo, day) {
     const list = this.who();
     if (action !== 'add' && !list.some((w) => w.id === id)) return 'not_found';
     if (action === 'remove') {
@@ -105,10 +107,12 @@ export class FamilyStore extends DurableObject {
       return '';
     }
     if (action === 'add' && list.length >= MAX_WHO) return 'too_many';
+    if (day && this.thereOn(day).length >= MAX_PER_DAY) return 'day_full';
     if (list.some((w) => w.id !== id && w.name.toLowerCase() === name.toLowerCase())) return 'same_name';
     if (action === 'add') {
       const { seq } = this.sql.exec('INSERT INTO who (name, colour, photo) VALUES (?, ?, ?) RETURNING seq', name, freeColour(list), photo ?? '').one();
       this.sql.exec("UPDATE who SET id = 'p' || seq WHERE seq = ?", seq);
+      if (day) this.setDay(day, [...this.thereOn(day), 'p' + seq]);
     } else {
       this.sql.exec('UPDATE who SET name = ?1, photo = COALESCE(?2, photo), rev = rev + (?2 IS NOT NULL) WHERE id = ?3', name, photo ?? null, id);
     }
@@ -122,9 +126,20 @@ export class FamilyStore extends DurableObject {
     const list = this.sql.exec('SELECT since, week FROM normal_weeks ORDER BY since').toArray();
     return [{ since: '', week: [[], [], [], [], [], [], []] }, ...list.map((n) => ({ since: n.since, week: JSON.parse(n.week) }))];
   }
+  thereOn(date) {
+    const own = this.sql.exec('SELECT who FROM days WHERE date = ?', date).toArray()[0];
+    return this.known(own ? own.who.split(',') : this.normals().findLast((n) => n.since <= date).week[weekdayOf(date)]);
+  }
+  // Days from before there was a limit can only get smaller.
+  fits(wanted, now) {
+    const ids = this.known(wanted);
+    return ids.length <= MAX_PER_DAY || ids.every((id) => now.includes(id));
+  }
   // Counts from the given day. Later days with their own choice keep it, unless it was the same as the old normal week.
   setNormal(week, since) {
-    const old = this.normals().at(-1).week.map((ids) => this.known(ids).join(','));
+    const before = this.normals().at(-1).week;
+    if (!week.every((ids, i) => this.fits(ids, before[i]))) return 'day_full';
+    const old = before.map((ids) => this.known(ids).join(','));
     this.ctx.storage.transactionSync(() => {
       for (const { date, who } of this.sql.exec('SELECT date, who FROM days WHERE date >= ?', since).toArray()) {
         if (this.known(who.split(',')).join(',') === old[weekdayOf(date)]) this.setDay(date, null);
@@ -132,11 +147,14 @@ export class FamilyStore extends DurableObject {
       this.sql.exec('INSERT INTO normal_weeks (since, week) VALUES (?1, ?2) ON CONFLICT (since) DO UPDATE SET week = ?2',
         since, JSON.stringify(week.map((ids) => this.known(ids))));
     });
+    return '';
   }
   // An empty list is a choice too: nobody. null makes the day follow the normal week again.
   setDay(date, wanted) {
+    if (wanted && !this.fits(wanted, this.thereOn(date))) return 'day_full';
     if (wanted) this.sql.exec('INSERT INTO days (date, who) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET who = ?2', date, this.known(wanted).join(','));
     else this.sql.exec('DELETE FROM days WHERE date = ?', date);
+    return '';
   }
   setNotes(text) {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
@@ -248,16 +266,18 @@ const result = (error) => (error ? json({ error }, error === 'not_found' ? 404 :
 
 // Changes a person for the day tiles. Without a photo field the photo stays, an empty one removes it.
 async function changeWho(request, env, action, id) {
-  let name, photo;
+  let name, photo, day;
   if (action !== 'remove') {
     const body = await request.json();
     if (typeof body.name !== 'string') return json({ error: 'invalid' }, 400);
     name = cleanName(body.name);
     if (!name) return json({ error: 'bad_name' }, 400);
+    if (action === 'add') day = body.day;
+    if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: 'invalid' }, 400);
     photo = body.photo;
     if (photo !== undefined && photo !== '' && !photoBytes(photo)) return json({ error: 'bad_photo' }, 400);
   }
-  return result(await store(env).changeWho(action, id, name, photo));
+  return result(await store(env).changeWho(action, id, name, photo, day));
 }
 
 const isList = (list) => Array.isArray(list) && list.every((w) => typeof w === 'string');
@@ -319,14 +339,12 @@ async function api(request, env, path) {
   if (day) {
     const { who } = await request.json();
     if (who !== null && !isList(who)) return json({ error: 'invalid' }, 400);
-    await store(env).setDay(day[1], who);
-    return json({ ok: true });
+    return result(await store(env).setDay(day[1], who));
   }
   if (route === 'PUT /api/normal') {
     const { week } = await request.json();
     if (!Array.isArray(week) || week.length !== 7 || !week.every(isList)) return json({ error: 'invalid' }, 400);
-    await store(env).setNormal(week, tomorrow(env.TIME_ZONE || 'Europe/Amsterdam'));
-    return json({ ok: true });
+    return result(await store(env).setNormal(week, tomorrow(env.TIME_ZONE || 'Europe/Amsterdam')));
   }
   if (route === 'PUT /api/notes') {
     const { text } = await request.json();
