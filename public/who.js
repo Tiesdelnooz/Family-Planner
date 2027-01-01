@@ -6,6 +6,8 @@ export const RINGS = ['#9ac3fc', '#fcad2b', '#86d99e', '#cdaff6', '#fc9eb9', '#7
 export const MAX_PEOPLE = 8;
 // A name tag for everyone together, so not a person who can be there on a day.
 export const isEveryone = (name) => /^(alle|everyone|family|iedereen|familie|gezin|allemaal|samen)$/i.test(name);
+// A calendar with this name holds birthdays: not a person, no colour, and no place in the rows of names.
+export const isBirthdays = (name) => /^(geburtstage?|birthdays?|verjaardag(en)?)$/i.test(name);
 // Drawn faces for the people the planner starts with, used until they get a photo. Each is a list of [path, fill, stroke].
 export const FACES = {
   mama: [

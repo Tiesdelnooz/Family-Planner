@@ -1,11 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
-import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
-import { isEveryone, MAX_PEOPLE } from '../public/who.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, readTodo, tomorrow, weekdayOf } from './config.js';
+import { VERSION } from '../public/vendor/version.js';
+import { isBirthdays, isEveryone, MAX_PEOPLE } from '../public/who.js';
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
 const DISHES = ['Curry', 'Pfannkuchen', 'Wraps'];
 const MAX_DISHES = 200;
+const MAX_TODOS = 200; // that are not done
+const MAX_DONE = 20;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
 const MAX_PER_DAY = 4;
@@ -29,7 +32,7 @@ function same(a, b) {
   return diff === 0;
 }
 
-// Keeps dinners, whose day it is, notes, name tags with their calendar address, people with their photo and failed logins. There is one store for the whole family.
+// Keeps dinners, whose day it is, to-dos, name tags with their calendar address, people with their photo and failed logins. There is one store for the whole family.
 export class FamilyStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -39,6 +42,7 @@ export class FamilyStore extends DurableObject {
       CREATE TABLE IF NOT EXISTS dishes (name TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, who TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, text TEXT NOT NULL, since TEXT NOT NULL, due TEXT, someday INTEGER NOT NULL DEFAULT 0, done TEXT);
       CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL, colour INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS who (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, name TEXT NOT NULL, colour INTEGER NOT NULL, photo TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 1);
@@ -50,6 +54,14 @@ export class FamilyStore extends DurableObject {
     if (!this.sql.exec("SELECT 1 FROM pragma_table_info('who') WHERE name = 'profile'").toArray().length) {
       this.sql.exec('ALTER TABLE who ADD COLUMN profile INTEGER'); // the person's name tag, if they have one
     }
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'place'").toArray().length) {
+      this.sql.exec('ALTER TABLE profiles ADD COLUMN place INTEGER NOT NULL DEFAULT 0'); // in the list, smallest first
+      this.sql.exec('UPDATE profiles SET place = id');
+      for (const p of this.profiles().filter((p) => isBirthdays(p.name))) this.placeTag(p.id, true);
+    }
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'doneAt'").toArray().length) {
+      this.sql.exec('ALTER TABLE todos ADD COLUMN doneAt INTEGER'); // tells which was done last
+    }
     const isNew = !this.has('who');
     if (isNew) {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
@@ -58,7 +70,10 @@ export class FamilyStore extends DurableObject {
     // The CALENDARS secret fills the name tags once. After that, only the settings menu changes them.
     const first = this.has('own_profiles') ? [] : parseCalendars(env.CALENDARS);
     if (first.length) {
-      first.forEach((p, i) => this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', p.name, p.url, i));
+      first.forEach((p, i) => {
+        const { id } = this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?) RETURNING id', p.name, p.url, i).one();
+        this.placeTag(id, isBirthdays(p.name));
+      });
       this.set('own_profiles');
     }
     if (!this.has('joined')) {
@@ -90,6 +105,8 @@ export class FamilyStore extends DurableObject {
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
       dishes: this.dishes(),
       days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who ? d.who.split(',') : []])),
+      todos: this.todos(),
+      // For pages opened before the to-dos took the place of the notes.
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
     };
   }
@@ -112,7 +129,7 @@ export class FamilyStore extends DurableObject {
   }
   // Everyone with a name tag is a person who can be there on a day, with the same name and colour.
   joinPeople() {
-    const tags = this.profiles();
+    const tags = this.profiles().filter((p) => !isBirthdays(p.name)); // birthdays have no person and no colour
     for (const w of this.who()) {
       if (w.profile && !tags.some((p) => p.id === w.profile && !isEveryone(p.name))) this.sql.exec('UPDATE who SET profile = NULL WHERE id = ?', w.id);
     }
@@ -133,10 +150,10 @@ export class FamilyStore extends DurableObject {
     this.sql.exec("UPDATE who SET id = 'p' || seq WHERE seq = ?", seq);
     return 'p' + seq;
   }
-  // All people, and the name tags that aren't a person.
+  // All people, and the name tags that aren't a person. Birthdays don't count.
   everybody() {
     const list = this.who();
-    return [...list, ...this.profiles().filter((p) => !list.some((w) => w.profile === p.id))];
+    return [...list, ...this.profiles().filter((p) => !isBirthdays(p.name) && !list.some((w) => w.profile === p.id))];
   }
   // photo is the version of the photo, or 0 without one. profile is the id of the name tag, if any.
   who() {
@@ -213,11 +230,43 @@ export class FamilyStore extends DurableObject {
     else this.sql.exec('DELETE FROM days WHERE date = ?', date);
     return '';
   }
+  // Dates are written as 2027-01-31.
+  todos() {
+    return this.sql.exec('SELECT id, text, since, due, someday, done, doneAt FROM todos').toArray().map((t) => ({ ...t, someday: Boolean(t.someday) }));
+  }
+  // Changes only the given fields, so that two people can change the same to-do. One that was deleted meanwhile stays deleted.
+  changeTodo(id, { isNew, gone, ...fields }) {
+    if (gone) this.sql.exec('DELETE FROM todos WHERE id = ?', id);
+    else if (isNew && this.sql.exec('SELECT COUNT(*) AS n FROM todos WHERE id <> ? AND done IS NULL', id).one().n >= MAX_TODOS) return 'too_many';
+    else {
+      if (isNew) this.sql.exec('INSERT OR IGNORE INTO todos (id, text, since) VALUES (?, ?, ?)', id, fields.text, fields.since);
+      if ('someday' in fields) fields.someday = Number(fields.someday);
+      for (const name of ['text', 'since', 'due', 'someday', 'done']) {
+        if (name in fields) this.sql.exec(`UPDATE todos SET ${name} = ? WHERE id = ?`, fields[name], id);
+      }
+      // The last ones that were done stay, a new one takes the place of the oldest.
+      if ('done' in fields) {
+        this.sql.exec('UPDATE todos SET doneAt = ? WHERE id = ?', fields.done && Date.now(), id);
+        this.sql.exec('DELETE FROM todos WHERE done IS NOT NULL AND id NOT IN (SELECT id FROM todos WHERE done IS NOT NULL ORDER BY doneAt DESC, done DESC LIMIT ?)', MAX_DONE);
+      }
+    }
+    return '';
+  }
   setNotes(text) {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
   }
   profiles() {
-    return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY id').toArray();
+    return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY place, id').toArray();
+  }
+  placeTag(id, first) {
+    const { least, most } = this.sql.exec('SELECT MIN(place) AS least, MAX(place) AS most FROM profiles WHERE id <> ?', id).one();
+    this.sql.exec('UPDATE profiles SET place = ? WHERE id = ?', first ? (least ?? 1) - 1 : (most ?? 0) + 1, id);
+  }
+  // Name tags that aren't in the list, because another device just added them, come last.
+  orderProfiles(ids) {
+    const now = this.profiles().map((p) => p.id);
+    const order = [...new Set(ids.filter((id) => now.includes(id))), ...now.filter((id) => !ids.includes(id))];
+    this.ctx.storage.transactionSync(() => order.forEach((id, i) => this.sql.exec('UPDATE profiles SET place = ? WHERE id = ?', i, id)));
   }
   // Without their name tag, a person stays as someone without a calendar, so their days and photo aren't lost.
   changeProfile(action, id, name, url) {
@@ -225,17 +274,21 @@ export class FamilyStore extends DurableObject {
     const old = list.find((p) => p.id === id);
     if (action !== 'add' && !old) return 'not_found';
     const others = list.filter((p) => p !== old);
+    const isNew = action !== 'remove' && !isBirthdays(name) && (action === 'add' || isBirthdays(old.name)); // takes a place and a colour
     // Someone without a name tag gets this one when it has their name.
-    const person = action === 'remove' ? null : people.find((w) => !w.profile && sameName(w.name, name));
+    const person = action === 'remove' || isBirthdays(name) ? null : people.find((w) => !w.profile && sameName(w.name, name));
     if (action !== 'remove') {
       if (others.some((p) => sameName(p.name, name)) || (person && people.some((w) => w.profile === id))) return 'same_name';
       if (url && others.some((p) => p.url === url)) return 'same_link';
     }
-    if (action === 'add' && !person && this.everybody().length >= MAX_PEOPLE) return 'too_many';
+    if (isNew && !person && this.everybody().length >= MAX_PEOPLE) return 'too_many';
     this.ctx.storage.transactionSync(() => {
+      const colour = isNew ? person?.colour ?? freeColour(this.everybody()) : old?.colour ?? 0;
       if (action === 'remove') this.sql.exec('DELETE FROM profiles WHERE id = ?', id);
-      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, id);
-      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', person?.colour ?? freeColour(this.everybody()));
+      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, colour = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, colour, id);
+      else id = this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?) RETURNING id', name, url ?? '', colour).one().id;
+      // Birthdays start at the top, other new names at the end.
+      if (action === 'add' || (action === 'edit' && isBirthdays(name) && !isBirthdays(old.name))) this.placeTag(id, isBirthdays(name));
       if (!this.has('own_profiles')) this.set('own_profiles');
       this.joinPeople();
     });
@@ -347,6 +400,7 @@ async function api(request, env, path) {
 
   if (route === 'GET /api/config') {
     return json({
+      version: VERSION,
       timeZone: env.TIME_ZONE || 'Europe/Amsterdam',
       people: (await store(env).profiles()).map(({ id, name, url, colour, rev }) => ({ id, name, calendar: Boolean(url), colour, rev }))
     });
@@ -360,6 +414,12 @@ async function api(request, env, path) {
     if (profile[2] && request.method === 'GET') return calendar((await store(env).profiles()).find((p) => p.id === id));
     if (!profile[2] && request.method === 'PUT') return changeProfile(request, env, 'edit', id);
     if (!profile[2] && request.method === 'DELETE') return changeProfile(request, env, 'remove', id);
+  }
+  if (route === 'PUT /api/profiles/order') {
+    const { ids } = await request.json();
+    if (!Array.isArray(ids) || ids.length > 100 || !ids.every(Number.isInteger)) return json({ error: 'invalid' }, 400);
+    await store(env).orderProfiles(ids);
+    return json({ ok: true });
   }
   if (route === 'POST /api/profiles') return changeProfile(request, env, 'add');
 
@@ -399,6 +459,12 @@ async function api(request, env, path) {
     const { week } = await request.json();
     if (!Array.isArray(week) || week.length !== 7 || !week.every(isList)) return json({ error: 'invalid' }, 400);
     return result(await store(env).setNormal(week, tomorrow(env.TIME_ZONE || 'Europe/Amsterdam')));
+  }
+  const todo = route.match(/^PUT \/api\/todo\/([\w-]{1,40})$/);
+  if (todo) {
+    const change = readTodo(await request.json());
+    if (!change) return json({ error: 'invalid' }, 400);
+    return result(await store(env).changeTodo(todo[1], change));
   }
   if (route === 'PUT /api/notes') {
     const { text } = await request.json();

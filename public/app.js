@@ -1,7 +1,9 @@
 import ICAL from './vendor/ical.js';
-import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
-import { iconFor } from './icons.js';
-import { COLOURS, FACES, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
+import { VERSION } from './vendor/version.js';
+import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
+import { CAKE, iconFor } from './icons.js';
+import { ageText, arrangeTodos, dateText, doneText, dueText, weekEnds } from './todos.js';
+import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
@@ -12,6 +14,7 @@ let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
 let dishes = [];          // what can be picked for dinner
+let todos = [];           // shared by the family
 let days = {};            // day -> who the kids are with
 let normals = [{ since: '', week: [[], [], [], [], [], [], []] }]; // who is there on each weekday from a date on, unless the day has its own choice
 let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
@@ -24,7 +27,6 @@ let selected = null;      // day number shown
 let only = null;          // person picked at the top
 let editing = null;       // day whose dinner is open
 let lastToday = null;
-let notesTimer = null;
 
 const today = () => dayNumber(new Intl.DateTimeFormat('en-CA', { timeZone: config.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
 const weekday = (n) => (((n + 3) % 7) + 7) % 7; // 1 January 1970 was a Thursday
@@ -33,7 +35,7 @@ const monthOf = (n) => date(n).getUTCMonth();
 const short = (n) => `${date(n).getUTCDate()}.\u00a0${MONTHS[monthOf(n)].slice(0, 3)}`;
 const long = (n) => `${DAYS[weekday(n)]}, ${date(n).getUTCDate()}. ${MONTHS[monthOf(n)]}`;
 const firstOf = (year, month) => Date.UTC(year, month, 1) / 86400000;
-const colour = (person) => COLOURS[(config.people[person]?.colour ?? person) % COLOURS.length];
+const colour = (person) => isBirthday({ person }) ? '#f1f3f6' : COLOURS[(config.people[person]?.colour ?? person) % COLOURS.length];
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -103,6 +105,7 @@ function show(id) {
 }
 
 function isFamily(e) { return isEveryone(config.people[e.person]?.name || ''); }
+function isBirthday(e) { return isBirthdays(config.people[e.person]?.name || ''); }
 const eventsOn = (n) => events[dayKey(n)] || [];
 
 function showStatus() {
@@ -124,16 +127,24 @@ function render() {
   $('current-week').hidden = now >= monday && now <= sunday;
 
   $('people').className = only === null ? '' : 'filtered';
-  $('people').replaceChildren(...config.people.map((p, i) => el('button', {
+  $('people').replaceChildren(...config.people.map((p, i) => isBirthday({ person: i }) ? '' : el('button', {
     colour: colour(i), 'aria-pressed': String(only === i),
     onclick: () => { only = only === i ? null : i; render(); }
   }, initials(i), p.name)));
 
   showStatus();
 
+  fillWeek($('week'), selected);
+  $('month-title').textContent = `${MONTHS[monthOf(selected)]} ${date(selected).getUTCFullYear()}`;
+  fillMonth($('month'), selected);
+  listTodos();
+}
+// These two also draw the neighbour that comes into view while swiping.
+function fillWeek(node, shown) {
+  const now = today(), monday = shown - weekday(shown);
   // Today is wider than the other days.
-  $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
-  $('week').replaceChildren(...DAYS.map((day, i) => {
+  node.style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
+  node.replaceChildren(...DAYS.map((day, i) => {
     const n = monday + i, dinner = dinners[dayKey(n)], isToday = n === now;
     return el('section', { class: isToday ? 'day now' : n < now ? 'day past' : 'day', 'aria-label': long(n) + (isToday ? ', heute' : '') },
       el('h3', {}, el('b', { class: 'full', text: day }), el('b', { class: 'short', text: day.slice(0, 2) }),
@@ -143,14 +154,15 @@ function render() {
       el('button', { class: 'dinner', 'aria-label': `Abendessen am ${day}: ${dinner || 'Gericht auswählen'}`, onclick: () => openDinner(n) },
         el('span', {}, icon(POT), ...(isToday ? [el('i', { text: 'Abendessen' })] : [])), dish(dinner)));
   }));
-
-  const year = date(selected).getUTCFullYear(), month = monthOf(selected);
-  $('month-title').textContent = `${MONTHS[month]} ${year}`;
+}
+function fillMonth(node, shown) {
+  const now = today(), monday = shown - weekday(shown), sunday = monday + 6;
+  const year = date(shown).getUTCFullYear(), month = monthOf(shown);
   const first = firstOf(year, month), start = first - weekday(first);
   const count = Math.ceil((firstOf(year, month + 1) - start) / 7) * 7;
   // A dot marks what the whole family does. With no family calendar, it marks any event.
   const hasFamily = config.people.some((p, i) => p.calendar && isFamily({ person: i }));
-  $('month').replaceChildren(...Array.from({ length: count }, (_, i) => {
+  node.replaceChildren(...Array.from({ length: count }, (_, i) => {
     const n = start + i;
     const classes = [monthOf(n) !== month && 'out', n >= monday && n <= sunday && 'in-week', n === now && 'now',
       eventsOn(n).some((e) => !hasFamily || isFamily(e)) && 'busy'].filter(Boolean).join(' ');
@@ -177,6 +189,7 @@ function whoTile(n, day) {
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 
 const CALENDAR = 'M4 6.500h16V20H4zM4 11h16M8.500 4v4M15.500 4v4';
+const GRIP = 'M5 9h14M5 15h14';
 const CROSS = 'M6 6l12 12M18 6L6 18';
 const BACK = 'M14.500 5l-7 7 7 7';
 const PLUS = 'M12 5v14M5 12h14';
@@ -188,16 +201,24 @@ const POT = 'M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M9 6V4M12 6V3M15 6
 function initials(i) {
   const start = (p, length) => [...p.name.trim()].slice(0, length).join('');
   const p = config.people[i], one = start(p, 1).toUpperCase();
-  const shared = config.people.some((x, j) => j !== i && start(x, 1).toUpperCase() === one);
+  const shared = config.people.some((x, j) => j !== i && !isBirthdays(x.name) && start(x, 1).toUpperCase() === one);
   return el('span', { class: 'initials', 'aria-hidden': 'true', colour: colour(i), text: shared ? one + start(p, 2).slice(one.length) : one });
 }
 // Only the small circle has the person's colour. There is room for a picture today, not in the narrow days.
 function eventCard(e, n, isToday) {
+  if (isBirthday(e) && !e.time) return birthdayCard(e, n);
   const p = config.people[e.person], picture = isToday && iconFor(e.title);
   return el('button', {
-    class: only === null || e.person === only || isFamily(e) ? 'event' : 'event dim',
+    class: only === null || e.person === only || isFamily(e) || isBirthday(e) ? 'event' : 'event dim',
     'aria-label': `${e.time || 'Ganztags'}, ${e.title}${p ? ', ' + p.name : ''}`, onclick: () => openDetail(e, n)
   }, el('span', {}, el('b', { class: e.time ? '' : 'all-day', text: e.time || 'Ganztags' }), ...(picture ? [icon(picture)] : []), ...(p ? [initials(e.person)] : [])), el('div', { text: e.title }));
+}
+function birthdayCard(e, n) {
+  const cake = face(CAKE);
+  cake.setAttribute('viewBox', '0 16 160 120');
+  cake.setAttribute('class', 'cake');
+  return el('button', { class: 'event birthday', 'aria-label': e.turns ? e.title : `Geburtstag: ${e.title}`, onclick: () => openDetail(e, n) },
+    cake, el('div', {}, el('b', { text: e.name }), e.turns));
 }
 // Long words get smaller letters, so they fit beside each other in a narrow day.
 function dish(name) {
@@ -213,11 +234,26 @@ function go(n) {
   if (loaded && (n < loaded.from + 45 || n > loaded.to - 45)) readCalendars();
 }
 
-const files = new Map(); // person -> calendar text
+// All-day items come first, in the order of the names in the settings. The others follow by time.
+const inOrder = (a, b) => (a.time || '').localeCompare(b.time || '') || a.person - b.person;
+// The same names in another order. Events and the filter know a person by their place in the list.
+function arrange(people) {
+  const place = config.people.map((p) => people.findIndex((x) => x.id === p.id));
+  config = { ...config, people };
+  for (const list of Object.values(events)) {
+    for (const e of list) e.person = place[e.person] ?? e.person;
+    list.sort(inOrder);
+  }
+  if (only !== null) only = place[only];
+}
+
+const files = new Map(); // id of the name tag -> calendar text
 function readCalendars() {
   loaded = { from: selected - 200, to: selected + 400 };
   const next = {};
-  for (const [person, text] of files) {
+  for (const [id, text] of files) {
+    const person = config.people.findIndex((p) => p.id === id);
+    if (person < 0) continue;
     let list;
     try {
       list = expandCalendar(ICAL, text, { from: dayKey(loaded.from), to: dayKey(loaded.to), timeZone: config.timeZone });
@@ -226,9 +262,10 @@ function readCalendars() {
       if (!failed.includes(config.people[person].name)) failed.push(config.people[person].name);
       continue;
     }
-    for (const e of list) (next[e.date] ??= []).push(assignPerson(e, config.people, person));
+    const cakes = isBirthday({ person });
+    for (const e of list) (next[e.date] ??= []).push(cakes ? birthday(e, person) : assignPerson(e, config.people, person));
   }
-  for (const list of Object.values(next)) list.sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.person - b.person);
+  for (const list of Object.values(next)) list.sort(inOrder);
   events = next;
   render();
 }
@@ -236,19 +273,19 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, refreshed, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, refreshed, todos }));
   } catch { /* storage can be full or off */ }
 }
 
 async function refreshCalendars() {
   const missing = [];
   let changed = !loaded || failed.length > 0;
-  await Promise.all(config.people.map(async (p, i) => {
+  await Promise.all(config.people.map(async (p) => {
     if (!p.calendar) return;
     try {
       // Google can stamp each download with the time, which says nothing about changes.
       const text = (await api(`profiles/${p.id}/calendar`)).replace(/^DTSTAMP.*\r?\n/gm, '');
-      if (files.get(i) !== text) { files.set(i, text); changed = true; }
+      if (files.get(p.id) !== text) { files.set(p.id, text); changed = true; }
     } catch (error) {
       if (error.status === 401) throw error;
       missing.push(p.name);
@@ -281,26 +318,40 @@ $('refresh').addEventListener('click', async () => {
   $('refresh').classList.remove('busy');
 });
 
+// Shown when the planner online is newer than the one in this window.
+$('update').addEventListener('click', async () => {
+  $('update').disabled = true;
+  unsaved = false;
+  await lastSave;
+  // Without internet, or with a change that could not be saved, this window stays as it is.
+  const reachable = await api('config').then(() => true, () => false);
+  if (reachable && !unsaved) location.reload();
+  else $('update').disabled = false;
+});
+
 let saving = 0, pending = 0;
 let lastSave = Promise.resolve();
 async function refreshState() {
   const before = saving;
   const state = await api('state');
   who = state.who;
-  if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
+  if (saving !== before || pending) return; // a change was made meanwhile
   dinners = state.dinners;
   dishes = state.dishes;
   days = state.days ?? {};
   normals = state.normals;
-  if (document.activeElement !== $('notes')) $('notes').value = state.notes;
+  todos = state.todos;
 }
 
 async function refresh(calendarsToo) {
   try {
     if (calendarsToo) {
-      const next = await api('config');
-      if (JSON.stringify(next) !== JSON.stringify(config)) { files.clear(); only = null; }
-      config = next;
+      const before = saving;
+      const { version, ...next } = await api('config');
+      $('update').hidden = !version || version === VERSION;
+      const sorted = (c) => JSON.stringify({ ...c, people: [...c.people].sort((a, b) => a.id - b.id) });
+      if (sorted(next) !== sorted(config)) { files.clear(); only = null; config = next; }
+      else if (saving === before && !pending) arrange(next.people); // else the order was changed here meanwhile
     }
     await refreshState();
     offline = false;
@@ -423,9 +474,66 @@ function listSettings() {
   $('settings-list').hidden = false;
   $('profile').hidden = true;
   $('profile-link').value = '';
-  $('profiles').replaceChildren(...config.people.map((p, i) => el('button', { colour: colour(i), onclick: () => editProfile(p) },
-    el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' }))));
+  $('order-hint').hidden = config.people.length < 2;
+  $('profiles').replaceChildren(...config.people.map((p, i) => el('div', { colour: colour(i) },
+    ...(config.people.length > 1 ? [el('button', { class: 'grip', 'aria-label': `${p.name} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []),
+    el('button', { class: 'tag', onclick: () => editProfile(p) },
+      el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' })))));
 }
+function moveProfile(from, to) {
+  if (from === to || to < 0 || to >= config.people.length) return;
+  const people = [...config.people];
+  people.splice(to, 0, ...people.splice(from, 1));
+  arrange(people);
+  listSettings();
+  render();
+  save('profiles/order', { ids: people.map((p) => p.id) });
+}
+// A finger drags a name by its grip, so that the rest of the row still scrolls. A mouse can take it anywhere.
+let drag = null, dragged = false;
+$('profiles').addEventListener('pointerdown', (event) => {
+  dragged = false;
+  const row = event.target.closest('#profiles > div');
+  if (drag || !row || event.button || config.people.length < 2 || (event.pointerType !== 'mouse' && !event.target.closest('.grip'))) return;
+  const rows = [...$('profiles').children], from = rows.indexOf(row);
+  drag = { id: event.pointerId, row, rows, from, to: from, y: event.clientY, scrolled: $('settings').scrollTop, step: rows[1].offsetTop - rows[0].offsetTop };
+});
+$('profiles').addEventListener('pointermove', (event) => {
+  if (event.pointerId !== drag?.id) return;
+  const { row, rows, from, y, scrolled, step } = drag, window = $('settings');
+  if (!dragged) {
+    if (Math.abs(event.clientY - y) < 5) return;
+    dragged = true;
+    $('profiles').setPointerCapture(event.pointerId);
+    $('profiles').classList.add('dragging');
+    row.classList.add('held');
+  }
+  const box = window.getBoundingClientRect();
+  if (event.clientY > box.bottom - 40) window.scrollTop += 10;
+  if (event.clientY < box.top + 40) window.scrollTop -= 10;
+  const way = Math.max(-from * step, Math.min((rows.length - 1 - from) * step, event.clientY - y + window.scrollTop - scrolled));
+  const to = drag.to = from + Math.round(way / step);
+  rows.forEach((r, i) => { r.style.translate = `0 ${r === row ? way : i > from && i <= to ? -step : i < from && i >= to ? step : 0}px`; });
+});
+for (const kind of ['pointerup', 'pointercancel']) $('profiles').addEventListener(kind, (event) => {
+  if (event.pointerId !== drag?.id) return;
+  const { row, rows, from, to } = drag;
+  drag = null;
+  $('profiles').classList.remove('dragging');
+  row.classList.remove('held');
+  for (const r of rows) r.style.translate = '';
+  if (dragged && kind === 'pointerup') moveProfile(from, to);
+});
+// Letting go of a name is not a tap on it.
+$('profiles').addEventListener('click', (event) => { if (dragged && event.detail) event.stopPropagation(); }, true);
+$('profiles').addEventListener('keydown', (event) => {
+  const by = { ArrowUp: -1, ArrowDown: 1 }[event.key], grip = event.target.closest('.grip');
+  if (!by || !grip || drag) return;
+  event.preventDefault();
+  const from = [...$('profiles').children].indexOf(grip.parentElement);
+  moveProfile(from, from + by);
+  $('profiles').children[Math.max(0, Math.min(config.people.length - 1, from + by))].firstChild.focus();
+});
 let draft; // the normal week being changed
 function openNormal() {
   draft = normals.at(-1).week.map((list) => list.filter((id) => who.some((w) => w.id === id)));
@@ -592,6 +700,106 @@ function setDinner(name) {
   save('dinner/' + day, { name });
 }
 
+// The to-dos that the family shares. Only a deadline gives one a colour: soon or passed.
+let removedTodo = null; // just deleted, and can still come back
+const justDone = new Set(); // these stay in their place for a moment, in case the tap was a mistake
+let doneShown = 0; // how many of the done ones are in view
+function changeTodo(todo, change) {
+  const doneAt = 'done' in change ? { doneAt: change.done && Date.now() } : {};
+  todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change, ...doneAt } : t));
+  render();
+  save('todo/' + todo.id, change);
+}
+function tickTodo(todo) {
+  if (todo.done) justDone.delete(todo.id);
+  else {
+    justDone.add(todo.id);
+    setTimeout(() => { justDone.delete(todo.id); listTodos(); }, 5000);
+  }
+  changeTodo(todo, { done: todo.done ? null : dayKey(today()) });
+}
+function addTodo(todo) {
+  todos = [...todos, todo];
+  render();
+  const { id, doneAt, ...fields } = todo;
+  save('todo/' + id, { ...fields, isNew: true });
+}
+function removeTodo(todo) {
+  clearTimeout(removedTodo?.timer);
+  removedTodo = { todo, timer: setTimeout(() => { removedTodo = null; listTodos(); }, 8000) };
+  todos = todos.filter((t) => t.id !== todo.id);
+  render();
+  save('todo/' + todo.id, { gone: true });
+}
+function undoRemoveTodo() {
+  const { todo, timer } = removedTodo;
+  clearTimeout(timer);
+  removedTodo = null;
+  addTodo(todo);
+}
+function listTodos() {
+  const now = today();
+  const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
+  const { soon, someday, done } = arrangeTodos(shown, now, justDone);
+  const row = ({ todo, age, near, late }) => {
+    if (todo.gone) {
+      return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
+    }
+    const meta = todo.done ? doneText(todo.done, now) : todo.due ? dueText(todo.due, now) : todo.someday ? ageText(age) : 'noch ohne Datum';
+    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' ') },
+      el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => tickTodo(todo) },
+        el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
+      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })));
+  };
+  $('todos').replaceChildren(...(soon.length ? soon.map(row) : [el('p', { text: 'Nichts zu tun' })]),
+    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map(row)] : []),
+    ...(done.length ? doneShown ? [
+      el('div', { class: 'done-head' }, el('h2', { text: 'Erledigt' }), el('button', { class: 'plain', text: 'Ausblenden', onclick: () => showDone(0) })),
+      ...done.slice(0, doneShown).map(row),
+      ...(done.length > doneShown ? [el('button', { class: 'plain', text: `Alle ${done.length} anzeigen`, onclick: () => showDone(Infinity) })] : [])
+    ] : [el('button', { class: 'plain', text: `Letzte ${done.length > 1 ? Math.min(done.length, FEW_DONE) + ' ' : ''}erledigte anzeigen`, onclick: () => showDone(FEW_DONE) })] : []));
+}
+const FEW_DONE = 5;
+function showDone(count) {
+  const opens = !doneShown && count;
+  doneShown = count;
+  listTodos();
+  if (opens) $('todos').lastChild.scrollIntoView({ block: 'nearest' });
+}
+let openedTodo = null; // null for a new one
+function openTodo(todo) {
+  openedTodo = todo;
+  $('todo-title').textContent = todo ? 'Aufgabe ändern' : 'Neue Aufgabe';
+  $('todo-line').textContent = todo ? `Auf der Liste ${ageText(today() - dayNumber(todo.since))}` : 'Für alle sichtbar';
+  $('todo-text').value = todo?.text ?? '';
+  const ends = weekEnds(today());
+  $('this-week').textContent = `bis ${dateText(ends[0])}`;
+  $('next-week-end').textContent = `bis ${dateText(ends[1])}`;
+  // One from before every to-do needed a deadline has nothing chosen yet.
+  const when = !todo ? 'this' : todo.due ? ['this', 'next'][ends.indexOf(todo.due)] ?? 'date' : todo.someday ? 'someday' : '';
+  for (const choice of $('todo-form').elements.when) choice.checked = choice.value === when;
+  $('todo-due').value = when === 'date' ? todo.due : '';
+  showTodoDate();
+  $('remove-todo').hidden = !todo;
+  $('save-todo').textContent = todo ? 'Speichern' : 'Hinzufügen';
+  $('todo').style.marginTop = '';
+  openWindow($('todo'), todo ? undefined : $('todo-text'));
+  // Keeps its place when the date field shows.
+  $('todo').style.marginTop = $('todo').getBoundingClientRect().top + 'px';
+}
+function showTodoDate() {
+  $('todo-due').hidden = $('todo-due').disabled = $('todo-form').elements.when.value !== 'date';
+}
+function saveTodo() {
+  const text = $('todo-text').value.trim().replace(/\s+/g, ' '), when = $('todo-form').elements.when.value, [thisWeek, nextWeek] = weekEnds(today());
+  if (!text) return;
+  $('todo').close();
+  const todo = { text, due: { this: thisWeek, next: nextWeek, date: $('todo-due').value }[when] ?? null, someday: when === 'someday' };
+  if (!openedTodo) return addTodo({ id: crypto.randomUUID(), since: dayKey(today()), done: null, ...todo });
+  const change = Object.fromEntries(Object.entries(todo).filter(([name, value]) => value !== openedTodo[name]));
+  if (Object.keys(change).length) changeTodo(openedTodo, change);
+}
+
 $('login').addEventListener('submit', async (event) => {
   event.preventDefault();
   $('login-error').textContent = '';
@@ -693,23 +901,120 @@ $('dishes').addEventListener('contextmenu', (event) => { if (heldDish) event.pre
 // Keeps the window above the keyboard of a phone.
 const aboveKeyboard = () => {
   const { height, offsetTop } = window.visualViewport;
-  for (const id of ['dinner', 'who']) {
+  for (const id of ['dinner', 'who', 'todo']) {
     $(id).style.setProperty('--visible', height + 'px');
     $(id).style.setProperty('--keyboard', Math.max(0, innerHeight - height - offsetTop) + 'px');
   }
 };
 for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, aboveKeyboard);
 $('clear-dinner').addEventListener('click', () => setDinner(''));
-$('notes').addEventListener('input', () => {
-  clearTimeout(notesTimer);
-  notesTimer = setTimeout(() => { notesTimer = null; save('notes', { text: $('notes').value }); }, 700);
+$('add-todo').addEventListener('click', () => openTodo(null));
+$('remove-todo').addEventListener('click', () => { $('todo').close(); removeTodo(openedTodo); });
+$('todo-when').addEventListener('change', (event) => {
+  showTodoDate();
+  if (event.target.value !== 'date') return;
+  $('todo-due').focus();
+  try { $('todo-due').showPicker(); } catch { /* an older browser, a tap on the field opens it */ }
 });
-$('prev-week').addEventListener('click', () => go(selected - 7));
-$('next-week').addEventListener('click', () => go(selected + 7));
+$('todo-form').addEventListener('submit', (event) => { event.preventDefault(); saveTodo(); });
+const weekAt = (by) => selected + 7 * by;
+const monthAt = (by) => firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by);
+$('prev-week').addEventListener('click', () => go(weekAt(-1)));
+$('next-week').addEventListener('click', () => go(weekAt(1)));
 $('current-week').addEventListener('click', () => go(today()));
-const shiftMonth = (by) => go(firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by));
-$('prev-month').addEventListener('click', () => shiftMonth(-1));
-$('next-month').addEventListener('click', () => shiftMonth(1));
+$('prev-month').addEventListener('click', () => go(monthAt(-1)));
+$('next-month').addEventListener('click', () => go(monthAt(1)));
+
+// Swiping with a finger: the week or month moves along, with the next or previous one beside it.
+// The style sheet leaves only up and down scrolling to the browser here, which then cancels the pointer.
+// Zoomed in, a finger moves the page instead.
+const isZoomed = () => window.visualViewport?.scale > 1.01;
+window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('zoomed', isZoomed()));
+const EDGE = 24; // a swipe from the edge of the screen belongs to the browser
+function swipeable(shown, area, fill, at) {
+  const pager = shown.parentElement;
+  let finger = null, beside = null, by = 0, settle = null, swiped = false;
+  const move = (x) => pager.style.setProperty('--x', x + 'px');
+  const step = () => shown.offsetWidth + parseFloat(getComputedStyle(pager).columnGap);
+  const clear = () => {
+    beside?.remove();
+    beside = null;
+    by = 0;
+    pager.classList.remove('swiping');
+    move(0);
+  };
+  function showBeside(next) {
+    if (by === next) return;
+    beside?.remove();
+    by = next;
+    beside = el('div', { class: shown.className, inert: '', 'aria-hidden': 'true' });
+    fill(beside, at(by));
+    beside.style.setProperty('--side', by);
+    // The same height, unless a month has more or fewer weeks.
+    if (beside.childElementCount === shown.childElementCount) beside.style.height = shown.offsetHeight + 'px';
+    pager.append(beside);
+  }
+  function letGo(event) {
+    if (!finger || event.pointerId !== finger.id) return;
+    const { x, swiping, speed, last } = finger;
+    finger = null;
+    if (!swiping) return;
+    const dx = event.type === 'pointerup' ? event.clientX - x : 0;
+    const fast = event.timeStamp - last.at < 80 && Math.abs(speed) > .35 ? -Math.sign(speed) : 0; // px per ms
+    const turn = event.type === 'pointerup' && (fast ? fast === by : Math.abs(dx) > step() / 3);
+    const moving = [shown, beside].map((node) => node.animate({ translate: [getComputedStyle(pager).getPropertyValue('--x'), (turn ? -by * step() : 0) + 'px'] },
+      { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'forwards' }));
+    settle = () => {
+      settle = null;
+      const target = at(by);
+      for (const m of moving) m.cancel();
+      clear();
+      if (turn) go(target);
+    };
+    const mine = settle;
+    moving[0].onfinish = () => { if (settle === mine) settle(); };
+  }
+  area.addEventListener('pointerdown', (event) => {
+    settle?.(); // the next swipe can start before the last one has come to rest
+    swiped = false;
+    if (event.pointerType === 'mouse' || isZoomed()) return;
+    if (!event.isPrimary) { // a second finger
+      if (finger) letGo({ type: 'pointercancel', pointerId: finger.id });
+      return;
+    }
+    const { clientX: x, clientY: y, timeStamp } = event;
+    finger = x < EDGE || x > innerWidth - EDGE ? null : { id: event.pointerId, x, y, swiping: false, speed: 0, last: { x, at: timeStamp } };
+  });
+  area.addEventListener('pointermove', (event) => {
+    if (!finger || event.pointerId !== finger.id) return;
+    const dx = event.clientX - finger.x, dy = event.clientY - finger.y;
+    if (!finger.swiping) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dx) < Math.abs(dy) * 1.3) { finger = null; return; }
+      finger.swiping = swiped = true;
+      area.setPointerCapture(event.pointerId); // also when the day under the finger is drawn again
+      pager.classList.add('swiping');
+    }
+    const time = event.timeStamp - finger.last.at;
+    if (time > 0) {
+      finger.speed = .5 * finger.speed + .5 * (event.clientX - finger.last.x) / time;
+      finger.last = { x: event.clientX, at: event.timeStamp };
+    }
+    showBeside(dx < 0 ? 1 : -1);
+    move(Math.max(-step(), Math.min(step(), dx)));
+  });
+  for (const kind of ['pointerup', 'pointercancel']) area.addEventListener(kind, letGo);
+  // Otherwise the browser sees a flick of its own too, and ignores a tap that comes soon after it.
+  area.addEventListener('touchmove', (event) => { if (finger?.swiping && event.cancelable) event.preventDefault(); }, { passive: false });
+  // The end of a swipe is not a tap on the day where it started.
+  area.addEventListener('click', (event) => {
+    if (!swiped || !event.detail) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
+swipeable($('week'), $('week').parentElement, fillWeek, weekAt);
+swipeable($('month'), $('month').closest('.card'), fillMonth, monthAt);
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', (event) => {
     if ((event.target === dialog && !dialog.querySelector('form:not([hidden], #find)')) || event.target.closest('[data-close]')) dialog.close();
@@ -763,8 +1068,7 @@ document.addEventListener('focusin', (event) => {
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals, refreshed = null } = seen);
-    $('notes').value = seen.notes;
+    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals, refreshed = null, todos = [] } = seen);
     selected = lastToday = today();
     show('planner');
     render();

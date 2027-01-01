@@ -1,6 +1,6 @@
 # Family planner
 
-A family calendar for a tablet on the wall, and for phones and laptops. It shows the month next to the week, who the kids are with, what's for dinner, and short notes. Events come from Google Calendar. Dinners, notes and people are saved by the planner itself.
+A family calendar for a tablet on the wall, and for phones and laptops. It shows the month next to the week, who the kids are with, what's for dinner, and a shared to-do list. Events come from Google Calendar. Dinners, to-dos and people are saved by the planner itself.
 
 This repository holds no family data. The password is a secret in Cloudflare. Names and calendar links are too, until you change them in the planner's settings menu, which keeps them in the planner's own storage.
 
@@ -20,6 +20,7 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 ## How names and colours work
 
 - The settings button at the top right adds, renames and removes names, and changes their calendar links. The planner reads `CALENDARS` once, when it has no names yet. A saved link is never shown again.
+- Drag the names in the settings (by the two lines on a touch screen) to change their order. All-day items show at the top of each day in that order, and the names above the week follow it too. Items with a time stay sorted by time. A birthday calendar starts at the top.
 - Everyone with a name at the top is also a person you can choose for a day, with the same name and colour. Removing the name in the settings keeps the person, without a calendar. Someone with a calendar has a calendar icon under *Bearbeiten* and can't be removed there, only after their name is removed in the settings. Giving a new name tag the name of a person who has none connects the two.
 - Tapping the faces of a day opens the window for who is there, at most four people a day. *Neue Person* adds someone, who is then there on that day at once. *Bearbeiten* changes or removes people, each with an optional photo. There is room for eight people and names in all. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
 - *Normale Woche ändern* under *Bearbeiten* sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Zurück zur normalen Woche* in a day's menu lets that day follow the normal week again.
@@ -29,14 +30,26 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 - On a day with Kita and someone else, Kita comes first. All faces on a day have the same size.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
 - The list of dishes belongs to the family. A new dish typed in the dinner window joins it. The cross on a dish deletes it from the list, and days that already have it keep it. The cross shows when you point at a dish, or hold it on a touch screen.
+- To-dos belong to the whole family. Under *Bald* each has a deadline: the Sunday of this week or the next, or a date you choose. The list shows *Diese Woche*, *Spätestens nächste Woche* or the date with its weekday, sorted by date. It is amber when it is today or tomorrow, and red once it has passed, with *Letzte Woche* or *Vor 2 Wochen* from the next Monday on. *Irgendwann* is for what has no deadline, and shows how long it has been there. What is done moves to the end of the list after a few seconds, where the last 5 can be shown, and then up to 20. A newer one takes the place of the oldest.
 - The planner's own text is in German. Events keep the language they were written in.
 - Alle, Everyone, Family, Iedereen or Gezin is not a person you can choose for a day. Their events get a dot in the month and stay visible when you tap one person.
 
+## Birthdays from Google Contacts
+
+Google has no secret address for its own birthdays. The script in [`google/`](google) copies them to a separate calendar in the same Google account, every night.
+
+- It can read contacts, and reach only calendars that it made itself. It never changes a contact or the birthdays in Google Calendar.
+- In [Apps Script](https://script.google.com), make a project and paste `birthdays.gs` and `appsscript.json` into it. The second file shows after you tick *Show "appsscript.json" manifest file in editor* in the project settings. Run `trialRun` to see the list, then `setUp`. Hide the new calendar in Google Calendar with *Hide from list*, so you don't see every birthday twice. `undo` removes everything again.
+- Then add a name `Geburtstage` in the planner's settings, with the secret address of the new calendar. A calendar with this name (or Birthdays, Verjaardagen) is not a person and takes none of the eight places. Its events have a cake, and the age when the contact has a year of birth. A garland hangs over the day.
+- Birthdays that were typed straight into Google Calendar, without a contact, are not copied.
+
 ## Good to know
 
+- On a touch screen, swipe left or right over the week or the month for the next or previous one. The arrows do the same.
 - The screen stays on while the planner is open and in view. On an iPad or iPhone this needs iOS 18.4 or later when the planner is opened from the Home Screen. An iPad also needs one touch anywhere each time the planner is opened, and a planner opened from the Home Screen says so after 20 seconds. Low power mode can still turn the screen off.
 - The planner checks Google every minute while it is in view. Google can take longer to put a new event in the secret address.
-- The time below the notes is when all calendars last loaded. It stays at the old time, with the date once that is no longer today, when Google or the internet cannot be reached. Tap it to refresh right away.
+- After a new version went live, an open planner shows *Update* within a minute, below the to-dos (on a phone at the bottom of the screen). Tap it to get the new version.
+- The time below the to-dos is when all calendars last loaded. It stays at the old time, with the date once that is no longer today, when Google or the internet cannot be reached. Tap it to refresh right away.
 - The button left of that time shows the planner in full screen, without the browser's bars. Esc or the same button ends it. An iPad shows its own close button on top, and writing ends full screen there. For an iPad or iPhone it is better to add the planner to the Home Screen in Safari (*Share*, *Add to Home Screen*) and open it from there: that has no browser bars, so the button is hidden. Safari on an iPhone has no full screen for web pages, so the button is hidden there too.
 - Events are read only. Add or change them in Google Calendar.
 - Without internet, a planner that is already open keeps showing the last plan.

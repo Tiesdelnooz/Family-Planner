@@ -39,10 +39,10 @@
       </div>
     </header>
     <p id="status" role="status" hidden></p>
-    <div id="week"></div>
+    <div class="pager swipe"><div id="week" class="week"></div></div>
   </section>
   <aside>
-    <section class="card">
+    <section class="card swipe">
       <div class="month-head">
         <h2 id="month-title"></h2>
         <div>
@@ -51,15 +51,19 @@
         </div>
       </div>
       <div class="heads"><b>Mo</b><b>Di</b><b>Mi</b><b>Do</b><b>Fr</b><b>Sa</b><b>So</b></div>
-      <div id="month"></div>
+      <div class="pager"><div id="month" class="month"></div></div>
     </section>
-    <section class="card notes">
-      <h2><label for="notes">Notizen</label></h2>
-      <textarea id="notes" maxlength="500" placeholder="Zum Schreiben tippen"></textarea>
+    <section class="card todos" aria-label="Aufgaben">
+      <div class="todos-head">
+        <h2 id="todos-title">Bald</h2>
+        <button id="add-todo" class="arrow" aria-label="Aufgabe hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div id="todos"></div>
     </section>
     <div class="tools">
       <button id="fullscreen" class="arrow" aria-label="Vollbild" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="leave" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
       <button id="refresh" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.300-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.300 4L20 15M20 20v-5h-5"/></svg><span id="refreshed"></span></button>
+      <button id="update" aria-label="Update: neue Version des Planers laden" hidden>Update</button>
     </div>
   </aside>
 </main>
@@ -114,10 +118,31 @@
   </form>
 </dialog>
 
+<dialog id="todo" class="sheet" aria-labelledby="todo-title">
+  <div class="top"><div><h2 id="todo-title"></h2><p id="todo-line"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
+  <form id="todo-form">
+    <label for="todo-text">Was ist zu tun?</label>
+    <input id="todo-text" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="Zum Beispiel: Pakete zur Post" required>
+    <fieldset id="todo-when">
+      <legend>Bis wann?</legend>
+      <label><input type="radio" name="when" value="this" required><b>Diese Woche</b><span id="this-week"></span></label>
+      <label><input type="radio" name="when" value="next"><b>Spätestens nächste Woche</b><span id="next-week-end"></span></label>
+      <label><input type="radio" name="when" value="date"><b>Datum wählen</b><span>Ein bestimmter Tag</span></label>
+      <label><input type="radio" name="when" value="someday"><b>Irgendwann</b><span>Ohne Datum</span></label>
+    </fieldset>
+    <input id="todo-due" type="date" aria-label="Datum" required>
+    <div class="actions">
+      <button type="button" class="danger" id="remove-todo">Löschen</button>
+      <button class="primary" id="save-todo"></button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="top"><h2 id="settings-title">Einstellungen</h2><button class="round" data-close aria-label="Schließen"></button></div>
   <div id="settings-list">
     <h3>Namen und Kalender</h3>
+    <p id="order-hint" class="hint">Ziehe die Namen in die Reihenfolge, die du möchtest. Ganztägige Termine stehen an jedem Tag in dieser Reihenfolge oben.</p>
     <div id="profiles"></div>
     <button id="add-profile" class="soft">+ Name hinzufügen</button>
   </div>

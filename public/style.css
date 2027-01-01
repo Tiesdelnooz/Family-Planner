@@ -42,38 +42,88 @@ nav, .month-head, .month-head div { display: flex; align-items: center; }
 #people.filtered button:not([aria-pressed=true]) { opacity: .4; }
 #status { background: #fff; border-radius: .75rem; padding: .5rem .9rem; }
 
-.heads, #month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
+.heads, .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
 .heads { margin: .3rem 0 .25rem; font-size: .9rem; color: #55616c; }
 .heads b { font-weight: 400; }
-/* The month is only as tall as it needs, and the notes take the rest. On a low screen the month gives way first. */
+/* The month is kept low, and the to-dos take the rest. On a low screen the month gives way first. */
 aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
-#month { min-height: 0; grid-auto-rows: minmax(0, max(46px, 3.3rem)); }
-#month button { align-self: center; height: 100%; max-height: max(44px, 3rem); border-radius: .5rem; text-align: center; }
-#month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
-#month .out { color: #5b6772; }
-#month .in-week { background: #eceff2; }
-#month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
-#month .busy::after { background: #7a55c4; }
-#month .now.busy::after { background: #17212b; }
-.notes { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
-#notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.4rem); line-height: 1.6; border-radius: .5rem; }
-#notes::placeholder { color: #6b5d1f; }
+.month { min-height: 0; grid-auto-rows: minmax(0, max(34px, 2.4rem)); }
+.month button { align-self: center; height: 100%; border-radius: .5rem; text-align: center; line-height: 1.15; }
+.month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
+.month .out { color: #5b6772; }
+.month .in-week { background: #eceff2; }
+.month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
+.month .busy::after { background: #7a55c4; }
+.month .now.busy::after { background: #17212b; }
+/* Lighter than the blue of today. */
+.todos { background: #e6efff; flex: 1 0 11.5rem; min-height: 0; padding-right: .5rem; padding-bottom: 0; display: flex; flex-direction: column; gap: .2rem; }
+.todos-head { flex: none; height: 2.1rem; display: flex; align-items: center; justify-content: space-between; }
+.todos h2 { font-size: 1.15rem; }
+#todos { flex: 1; min-height: 0; overflow-y: auto; padding: 0 .4rem .7rem 0; display: flex; flex-direction: column; scrollbar-width: none; }
+#todos > * { flex: none; }
+#todos > p { padding: .4rem 0; color: #4b5762; }
+#todos > h2 { margin: .9rem 0 .3rem; }
+.todo { display: flex; }
+.tick { flex: none; width: 2rem; min-height: max(44px, 2.75rem); display: flex; align-items: center; }
+.tick span { flex: none; width: 1.4rem; height: 1.4rem; display: grid; place-items: center; border: 2px solid #1d4ed8; border-radius: 50%; background: #fff; color: #fff; }
+.tick svg { width: .9rem; height: .9rem; stroke-width: 3.5; }
+.done .tick span { background: #1d4ed8; }
+.what { flex: 1; min-width: 0; padding: .2rem 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
+.what b { font-size: 1.05rem; font-weight: 500; overflow-wrap: break-word; hyphens: auto; }
+.what span { font-size: max(13px, .85rem); color: #4b5762; }
+.near .what span { font-weight: 700; color: #8a4b00; }
+.late .what span { font-weight: 700; color: #b42318; }
+.done .what b { text-decoration: line-through; color: #4b5762; }
+.todo.gone { align-items: center; }
+.todo.gone p { flex: 1; font-size: max(13px, .9rem); overflow-wrap: break-word; }
+.todo.gone .plain { padding-right: 0; color: #1d4ed8; }
+#todos > .plain { align-self: flex-start; margin-top: .4rem; padding: 0; color: #1d4ed8; }
+/* "Ausblenden" stays in reach in a long list. */
+.done-head { position: sticky; top: 0; z-index: 1; margin-top: .4rem; display: flex; align-items: center; justify-content: space-between; background: #e6efff; }
+.done-head .plain { padding-right: 0; color: #1d4ed8; }
+#todo-form { display: grid; gap: .5rem; }
+#todo-form > label { font-weight: 600; }
+#todo-text, #todo-due { width: 100%; height: 3.75rem; padding: 0 1.1rem; border: 1.5px solid #758391; border-radius: .9rem; margin-bottom: .75rem; }
+/* Safari makes a date field as small as its text, and centres it. */
+#todo-due { appearance: none; display: flex; align-items: center; }
+#todo-due::-webkit-date-and-time-value { text-align: left; }
+#todo-when { min-width: 0; margin: 0 0 .75rem; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+#todo-when legend { padding: 0 0 .5rem; font-weight: 600; }
+#todo-when label { position: relative; padding: .7rem 1rem; border-radius: .9rem; background: #f1f3f6; cursor: pointer; }
+#todo-when label:has(:checked) { background: #e3ecff; box-shadow: inset 0 0 0 2px #1d4ed8; }
+#todo-when label:has(:focus-visible) { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+/* Over the whole choice, so that the browser points there when nothing is chosen. */
+#todo-when input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#todo-when b, #todo-when span { display: block; }
+#todo-when span { font-size: .95rem; color: #44505c; }
+#todo .danger { margin: 0 auto 0 -1rem; }
+#todo .primary { margin-left: auto; min-height: max(44px, 3rem); padding: 0 1.4rem; border-radius: .9rem; }
 
 /* When the calendars last loaded. Quiet, with a tap area that is larger than it looks. */
-.tools { flex: none; display: flex; align-items: center; margin: -.6rem 0 -.9rem; }
+.tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; margin: -.6rem 0 -.9rem; }
 .tools:not(:has(button:not([hidden]))) { display: none; }
 #refresh { min-height: 44px; padding: 0 .9rem; display: flex; align-items: center; gap: .45rem; border-radius: .75rem; color: #55616c; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #refresh svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
 #refresh.busy svg { animation: turn .8s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #refresh.busy svg { animation: none; opacity: .4; } }
+#update { margin-left: auto; min-height: 2.4rem; padding: 0 .9rem; border-radius: 1.2rem; background: #cfe3ff; font-weight: 600; white-space: nowrap; }
 #fullscreen { color: #55616c; }
 #fullscreen svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
 #fullscreen:not([hidden]) + #refresh::before { content: ''; width: 1px; height: 1.25rem; margin-right: .45rem; background: #c3cbd3; }
 #fullscreen:not([hidden]) + #refresh { padding-left: .1rem; }
 #fullscreen:not(.on) .leave, #fullscreen.on .enter { display: none; }
 
-#week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
+/* Holds the week or the month, and while swiping also the one that comes into view. Only sideways parts are cut off. */
+.pager { position: relative; display: flex; flex-direction: column; min-height: 0; column-gap: 1rem; }
+.week-side .pager { flex: 1; }
+.swiping { clip-path: inset(-2rem -.25rem); }
+.swiping > * { translate: var(--x); will-change: translate; }
+.pager > [inert] { position: absolute; top: 0; left: calc(var(--side) * (100% + 1rem)); width: 100%; }
+/* Up and down scrolling and zooming stay with the browser, swiping sideways is ours. */
+.swipe, .swipe * { -webkit-user-select: none; user-select: none; }
+html:not(.zoomed) :is(.swipe, .swipe *) { touch-action: pan-y pinch-zoom; }
+.week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
 .day { min-height: 0; display: flex; flex-direction: column; gap: .5rem; padding: .45rem; border-radius: 1.1rem; background: #fff; container-type: inline-size; }
 /* A little space sets the weekend apart. */
 .day:nth-child(6) { margin-left: .6rem; }
@@ -121,6 +171,19 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 .event div { width: 100%; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .now .event { padding: .7rem .75rem; font-size: 1.25rem; }
 .now .event > span { gap: .6rem; }
+.event.birthday { align-items: center; text-align: center; background: #fff; box-shadow: inset 0 0 0 2px #fcc2d1; }
+.past .event.birthday { background: none; box-shadow: none; }
+.event .cake { width: 3.6rem; height: 2.7rem; margin: 0 auto; stroke-width: 1.5; }
+.now .event .cake { width: 5rem; height: 3.75rem; }
+.past .cake { opacity: .55; }
+.birthday div { display: block; overflow: visible; }
+.birthday b { display: block; line-height: 1.15; white-space: normal; overflow-wrap: break-word; }
+/* A garland hangs over a day with a birthday. A wider day gets more of them next to each other. */
+.day:has(.birthday) { position: relative; }
+.day:has(.birthday)::before { content: ''; position: absolute; inset: 0 0 auto; height: 2rem; border-radius: 1.1rem 1.1rem 0 0; background: url(garland.svg) 0 0 / 8.5rem 2rem round; pointer-events: none; }
+.day.now:has(.birthday)::before { background-image: url(garland-wide.svg); background-size: 14rem 2rem; }
+.day.past::before { opacity: .5; }
+.week:has(.birthday) h3 { height: 5.8rem; padding-top: 1.5rem; }
 .event.dim { opacity: .25; }
 .dinner { flex: none; min-height: 5.2rem; border-top: 1px solid #d5dbe1; padding: .6rem .125rem 0; display: flex; flex-direction: column; gap: .35rem; }
 .dinner span { display: flex; align-items: center; gap: .4rem; }
@@ -242,8 +305,16 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 h3 { margin: 0; font-size: 1.1rem; }
 #settings-list, #profile { display: grid; gap: .75rem; }
 #profiles { display: grid; gap: .5rem; }
-#profiles button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: .4rem 1rem; border-radius: .85rem; background: var(--c); font-size: 1.15rem; }
-#profiles button span { font-size: 1rem; }
+#profiles > div { display: flex; border-radius: .85rem; background: var(--c); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#profiles .tag { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: .4rem 1rem; font-size: 1.15rem; }
+#profiles .tag span { font-size: 1rem; }
+#profiles .grip { flex: none; width: 3.1rem; display: grid; place-items: center; color: #55616c; cursor: grab; touch-action: none; }
+#profiles .grip svg { width: 1.5rem; height: 1.5rem; }
+#profiles .grip + .tag { padding-left: 0; }
+#profiles.dragging > div:not(.held) { transition: translate .18s; }
+#profiles.dragging * { cursor: grabbing; }
+#profiles .held { position: relative; z-index: 1; box-shadow: 0 .4rem 1.2rem rgb(23 33 43 / .22); }
+@media (max-width: 600px) { #profiles .tag { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; } #profiles .tag span { font-size: .9rem; } }
 #add-profile { justify-self: start; }
 #profile > label { font-weight: 600; margin-bottom: -.4rem; }
 .hint { font-size: 1rem; line-height: 1.4; color: #44505c; }
@@ -260,34 +331,39 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
 .gate { max-width: 24rem; margin: 18vh auto 0; padding: 1.5rem; display: grid; gap: .75rem; background: #fff; border-radius: 1rem; font-size: 1.1rem; }
 .gate .primary { text-align: center; min-height: 3rem; }
 
-/* Phones and upright tablets: days under each other, then month and notes. */
+/* Phones and upright tablets: days under each other, then the to-dos and the month. */
 @media (max-width: 860px), (orientation: portrait) {
   html { font-size: clamp(16px, 2.1vw, 24px); }
   #planner { height: auto; display: flex; flex-direction: column; padding: 1rem; }
   header nav { width: 100%; margin: 0; }
   #tags { width: 100%; justify-content: space-between; margin: 0; }
   header h1 { flex: 1; min-width: 0; }
-  #week { display: flex; flex-direction: column; }
-  .day { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr) 7rem; grid-template-rows: auto 1fr; align-items: start; column-gap: .6rem; container-type: normal; }
+  .week { display: flex; flex-direction: column; }
+  .day { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr) 7rem; align-items: start; column-gap: .6rem; container-type: normal; }
   .day:nth-child(6) { margin: .4rem 0 0; }
-  .day h3, .dinner { grid-row: 1 / 3; }
   .day h3 { grid-column: 1; height: 4.4rem; }
+  .week:has(.birthday) h3 { height: 4.4rem; padding-top: 0; }
+  .day:has(.birthday) { padding-top: 2.2rem; }
   .now .short { display: block; }
   .now .full, .now i { display: none; }
-  .who, .events { grid-column: 2; }
+  .who { grid-column: 2; }
+  .events { grid-column: 1 / -1; }
+  .events:empty { display: none; }
   .who, .now .who { height: 4.4rem; padding: 0; flex-direction: row; }
   .who:is([data-count="1"], [data-count="2"]), .now .who:is([data-count="1"], [data-count="2"]) { --s: 4rem; }
   .who[data-count="3"], .now .who[data-count="3"] { --s: 3.6rem; }
   .who[data-count="4"], .now .who[data-count="4"] { --s: 2.75rem; }
   .who:is([data-count="5"], [data-count="6"]), .now .who:is([data-count="5"], [data-count="6"]) { --s: 1.85rem; }
   .who .face + .face { margin: 0 0 0 var(--over); }
-  .dinner { grid-column: 3; }
+  .dinner { grid-column: 3; grid-row: 1; }
   .events { overflow: visible; }
   .now .event { padding: .5rem; font-size: inherit; }
   .dinner { min-height: 4rem; border-top: 0; border-left: 1px solid #d5dbe1; padding: .2rem 0 .2rem .6rem; }
   .dinner strong, .now .dinner strong { font-size: 1rem; }
-  #month { grid-auto-rows: 2.75rem; }
-  .notes { min-height: 14rem; }
+  .month { grid-auto-rows: 2.75rem; }
+  .todos { order: -1; flex: none; min-height: 11.5rem; }
+  /* The time is far down here, so this stays in view. */
+  #update { position: fixed; z-index: 5; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); translate: -50% 0; min-height: max(44px, 2.75rem); padding: 0 1.2rem; border-radius: 1.5rem; box-shadow: 0 .3rem 1rem rgb(23 33 43 / .22); }
 }
 /* Room for four name tags beside the "Aktuelle Woche" button. */
 @media (max-width: 1500px) and (min-width: 1151px) and (orientation: landscape) {
@@ -310,7 +386,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   #tags { gap: 0; margin-right: -.6rem; }
   .card { padding: .7rem .6rem; }
   .month-head h2 { font-size: 1.05rem; }
-  #week { gap: .3rem; }
+  .week { gap: .3rem; }
   .day { padding: .3rem; }
   .event { padding: .4rem .3rem; }
 }

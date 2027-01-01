@@ -37,7 +37,8 @@ export function expandCalendar(ICAL, text, { from, to, timeZone }) {
         time: firstDay ? a.time : null,
         end: firstDay && last === first && a.time !== b.time ? b.time : null,
         title: event.summary || 'Beschäftigt',
-        location: event.location || ''
+        location: event.location || '',
+        ...birthYear(event.description)
       });
     }
   };
@@ -70,6 +71,19 @@ export function expandCalendar(ICAL, text, { from, to, timeZone }) {
     try { readEvent(e); } catch (error) { console.warn('Skipped an event that could not be read', error); }
   }
   return out;
+}
+
+// The script in google/ writes the year of birth in the description, or that it is not known (0 here).
+function birthYear(description) {
+  const found = description?.match(/^Geburtsjahr: (\d{4}|unbekannt)/);
+  return found ? { born: Number(found[1]) || 0 } : {};
+}
+// "Alex" on a birthday becomes "Alex wird 40". The card shows the name and the rest of it apart.
+export function birthday(event, person) {
+  const { born, ...rest } = event;
+  const age = born ? Number(event.date.slice(0, 4)) - born : 0;
+  const name = event.title, turns = born === undefined ? '' : age > 0 ? `wird ${age}` : 'hat Geburtstag';
+  return { ...rest, title: `${name} ${turns}`.trim(), person, name, turns };
 }
 
 // "Kids: swimming" in a shared calendar belongs to Kids.
