@@ -723,6 +723,26 @@ stayAwake();
 setInterval(stayAwake, 60_000);
 document.addEventListener('click', stayAwake);
 
+// Full screen hides the browser's bars. iPhones don't offer it to web pages, and a planner opened from
+// the Home Screen has no bars, so there is no button there. Older iPads only know the webkit names.
+const root = document.documentElement;
+const enterFullscreen = root.requestFullscreen ?? root.webkitRequestFullscreen;
+const isFullscreen = () => Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+const leaveFullscreen = () => (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
+$('fullscreen').hidden = !enterFullscreen || navigator.standalone === true || matchMedia('(display-mode: fullscreen)').matches;
+$('fullscreen').addEventListener('click', async () => {
+  try { await (isFullscreen() ? leaveFullscreen() : enterFullscreen.call(root)); } catch { /* the browser said no */ }
+});
+for (const kind of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(kind, () => {
+  $('fullscreen').classList.toggle('on', isFullscreen());
+  $('fullscreen').setAttribute('aria-label', isFullscreen() ? 'Vollbild beenden' : 'Vollbild');
+});
+// An iPad warns about typing in full screen and can block it, so writing ends full screen there.
+// Only iPads and iPhones have navigator.standalone.
+document.addEventListener('focusin', (event) => {
+  if ('standalone' in navigator && isFullscreen() && event.target.matches('textarea, input:not([type=checkbox], [type=range], [type=file])')) leaveFullscreen();
+});
+
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
