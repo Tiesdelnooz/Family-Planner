@@ -18,6 +18,7 @@ let normals = [{ since: '', week: [[], [], [], [], [], [], []] }]; // who is the
 let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
 let failed = [];          // people whose calendar did not load
 let offline = false;
+let refreshed = null;     // when all calendars last loaded
 let unsaved = false;
 let selected = null;      // day number shown
 let only = null;          // person picked at the top
@@ -235,7 +236,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, refreshed, notes: $('notes').value }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -253,11 +254,32 @@ async function refreshCalendars() {
       missing.push(p.name);
     }
   }));
-  if (!changed && !missing.length) return; // the same as a minute ago
+  if (changed || missing.length) showCalendars(missing); // else the same as a minute ago
+  if (!failed.length && config.people.some((p) => p.calendar)) refreshed = Date.now();
+  showRefreshed();
+}
+function showCalendars(missing) {
   failed = missing;
   // Nothing loaded at all: keep what is on the screen.
   if (files.size || !missing.length) { readCalendars(); remember(); } else render();
 }
+
+// The time of the last refresh that worked, with the date when that was not today.
+function showRefreshed() {
+  $('refresh').hidden = !refreshed;
+  if (!refreshed) return;
+  const at = (options, locale = 'de') => new Intl.DateTimeFormat(locale, { timeZone: config.timeZone, ...options }).format(refreshed);
+  const day = dayNumber(at({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA'));
+  const text = (day === today() ? '' : short(day) + ', ') + at({ hour: '2-digit', minute: '2-digit' });
+  $('refreshed').textContent = text;
+  $('refresh').setAttribute('aria-label', `Kalender zuletzt aktualisiert: ${text}. Jetzt aktualisieren`);
+}
+$('refresh').addEventListener('click', async () => {
+  $('refresh').classList.add('busy');
+  // At least one full turn, so that a tap is always seen.
+  await Promise.all([refresh(true), new Promise((done) => setTimeout(done, 800))]);
+  $('refresh').classList.remove('busy');
+});
 
 let saving = 0, pending = 0;
 let lastSave = Promise.resolve();
@@ -636,11 +658,12 @@ document.addEventListener('click', stayAwake);
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals } = seen);
+    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals, refreshed = null } = seen);
     $('notes').value = seen.notes;
     selected = lastToday = today();
     show('planner');
     render();
+    showRefreshed();
   }
 } catch { /* start empty */ }
 await refresh(true);
@@ -653,5 +676,6 @@ setInterval(() => {
   const followed = selected === lastToday; // a screen left on today follows the date
   lastToday = today();
   go(followed ? lastToday : selected);
+  showRefreshed();
 }, 20_000);
 document.addEventListener('visibilitychange', () => { refreshIfShown(); stayAwake(); });
