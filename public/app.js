@@ -1,4 +1,5 @@
 import ICAL from './vendor/ical.js';
+import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
@@ -309,6 +310,18 @@ $('refresh').addEventListener('click', async () => {
   $('refresh').classList.remove('busy');
 });
 
+// Shown when the planner online is newer than the one in this window.
+$('update').addEventListener('click', async () => {
+  $('update').disabled = true;
+  unsaved = false;
+  if (notesTimer) saveNotes();
+  await lastSave;
+  // Without internet, or with a change that could not be saved, this window stays as it is.
+  const reachable = await api('config').then(() => true, () => false);
+  if (reachable && !unsaved) location.reload();
+  else $('update').disabled = false;
+});
+
 let saving = 0, pending = 0;
 let lastSave = Promise.resolve();
 async function refreshState() {
@@ -327,7 +340,8 @@ async function refresh(calendarsToo) {
   try {
     if (calendarsToo) {
       const before = saving;
-      const next = await api('config');
+      const { version, ...next } = await api('config');
+      $('update').hidden = !version || version === VERSION;
       const sorted = (c) => JSON.stringify({ ...c, people: [...c.people].sort((a, b) => a.id - b.id) });
       if (sorted(next) !== sorted(config)) { files.clear(); only = null; config = next; }
       else if (saving === before && !pending) arrange(next.people); // else the order was changed here meanwhile
@@ -789,8 +803,13 @@ for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener
 $('clear-dinner').addEventListener('click', () => setDinner(''));
 $('notes').addEventListener('input', () => {
   clearTimeout(notesTimer);
-  notesTimer = setTimeout(() => { notesTimer = null; save('notes', { text: $('notes').value }); }, 700);
+  notesTimer = setTimeout(saveNotes, 700);
 });
+function saveNotes() {
+  clearTimeout(notesTimer);
+  notesTimer = null;
+  save('notes', { text: $('notes').value });
+}
 const weekAt = (by) => selected + 7 * by;
 const monthAt = (by) => firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by);
 $('prev-week').addEventListener('click', () => go(weekAt(-1)));

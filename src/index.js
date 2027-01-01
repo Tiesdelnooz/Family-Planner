@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
+import { VERSION } from '../public/vendor/version.js';
 import { isBirthdays, isEveryone, MAX_PEOPLE } from '../public/who.js';
 
 const COOKIE = '__Host-session';
@@ -369,6 +370,7 @@ async function api(request, env, path) {
 
   if (route === 'GET /api/config') {
     return json({
+      version: VERSION,
       timeZone: env.TIME_ZONE || 'Europe/Amsterdam',
       people: (await store(env).profiles()).map(({ id, name, url, colour, rev }) => ({ id, name, calendar: Boolean(url), colour, rev }))
     });
