@@ -1,12 +1,11 @@
 import ICAL from './vendor/ical.js';
 import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { iconFor } from './icons.js';
-import { FACES, WHO_COLOURS } from './who.js';
+import { COLOURS, FACES, isEveryone, MAX_PEOPLE } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const COLOURS = ['#cfe3ff', '#ffd9a8', '#c9efd2', '#e6d8fb', '#ffd3dc', '#c5ecee'];
 const CACHE = 'family-planner-last-seen';
 
 let config = { people: [], timeZone: 'Europe/Amsterdam' };
@@ -79,7 +78,7 @@ function faceOf(w) {
   svg.append(letter);
   return svg;
 }
-const whoColour = (w) => WHO_COLOURS[w.colour % WHO_COLOURS.length];
+const whoColour = (w) => COLOURS[w.colour % COLOURS.length];
 class ApiError extends Error {
   constructor(status, body) { super(body.error || 'failed'); this.status = status; this.body = body; }
 }
@@ -102,7 +101,7 @@ function show(id) {
   for (const part of ['login', 'setup', 'planner']) $(part).hidden = part !== id;
 }
 
-function isFamily(e) { return /^(alle|everyone|family|iedereen|familie|gezin|allemaal|samen)$/i.test(config.people[e.person]?.name || ''); }
+function isFamily(e) { return isEveryone(config.people[e.person]?.name || ''); }
 const eventsOn = (n) => events[dayKey(n)] || [];
 
 function render() {
@@ -349,8 +348,9 @@ function openWindow(dialog, active = dialog) {
   active.focus();
 }
 // The window for who is there on a day. It also changes the people and the normal week.
-const MAX_WHO = 6, MAX_PER_DAY = 4;
+const MAX_PER_DAY = 4;
 let whoDay;
+const isListFull = () => who.length + config.people.filter((p) => isEveryone(p.name)).length >= MAX_PEOPLE;
 const isFull = () => peopleOn(whoDay).length >= MAX_PER_DAY;
 function openWho(n) {
   whoDay = n;
@@ -375,13 +375,13 @@ function showWho(view) {
     $('is-normal').hidden = $('follow-normal').hidden = true;
     $('who-list').replaceChildren(...who.map((w) => el('button', { class: 'person', colour: whoColour(w), 'aria-label': `${w.name} ändern`, onclick: () => editPerson(w) },
       faceOf(w), el('b', { text: w.name }), icon(PENCIL))), ...newPerson());
-    if (isFull() && who.length < MAX_WHO) $('who-line').textContent += `. Am ${DAYS[weekday(whoDay)]} sind schon ${MAX_PER_DAY} da`;
+    if (isFull() && !isListFull()) $('who-line').textContent += `. Am ${DAYS[weekday(whoDay)]} sind schon ${MAX_PER_DAY} da`;
   }
   $('who').focus();
 }
 // Someone new is there on this day at once, so there has to be room for them.
 function newPerson() {
-  if (who.length >= MAX_WHO) return [];
+  if (isListFull()) return [];
   const button = el('button', { id: 'add-person', class: 'person', onclick: () => editPerson(null) }, el('span', {}, icon(PLUS)), el('b', { text: 'Neue Person' }));
   button.disabled = isFull();
   return [button];
@@ -515,7 +515,7 @@ async function change(kind, method, body) {
   try {
     await lastSave; // a day changed just before counts too
     await api(path, method, body);
-    await refresh(kind === 'profile');
+    await refresh(kind !== 'normal'); // a person can have a name tag
     if (kind === 'profile') listSettings();
     else showWho(changing || kind === 'normal' ? 'edit' : 'list');
   } catch (error) {
@@ -622,7 +622,7 @@ for (const kind of ['profile', 'person']) {
   $('remove-' + kind).addEventListener('click', () => {
     const button = $('remove-' + kind);
     if (button.className === 'danger sure') change(kind, 'DELETE');
-    else { button.className = 'danger sure'; button.textContent = 'Wirklich entfernen?'; }
+    else { button.className = 'danger sure'; button.textContent = kind === 'person' && changing.profile ? 'Mit Kalender entfernen?' : 'Wirklich entfernen?'; }
   });
 }
 $('person-name').addEventListener('input', () => {

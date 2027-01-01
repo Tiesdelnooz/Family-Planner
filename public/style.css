@@ -228,7 +228,7 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
   #person { column-gap: 1rem; }
   #photo-now, #photo-canvas { width: 6.5rem; height: 6.5rem; }
   #normal-week div { gap: .35rem; }
-  #normal-week .face { width: 2.1rem; height: 2.1rem; }
+  #normal-week .face { width: min(2.1rem, 80%); height: auto; aspect-ratio: 1; }
 }
 h3 { margin: 0; font-size: 1.1rem; }
 #settings-list, #profile { display: grid; gap: .75rem; }

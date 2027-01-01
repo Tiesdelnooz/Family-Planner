@@ -19,17 +19,18 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 
 ## How names and colours work
 
-- The settings button at the top right adds, renames and removes names, and changes their calendar links. After the first change there, the planner no longer reads `CALENDARS`. A saved link is never shown again.
-- Tapping the faces of a day opens the window for who is there, at most four people a day. *Neue Person* adds someone, who is then there on that day at once. *Bearbeiten* changes or removes people, six at most, each with an optional photo. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
+- The settings button at the top right adds, renames and removes names, and changes their calendar links. The planner reads `CALENDARS` once, when it has no names yet. A saved link is never shown again.
+- Everyone with a name at the top is also a person you can choose for a day, with the same name and colour. Removing the name in the settings keeps the person, without a calendar. Removing the person removes the name and its calendar link too. Giving a new name tag the name of a person who has none connects the two.
+- Tapping the faces of a day opens the window for who is there, at most four people a day. *Neue Person* adds someone, who is then there on that day at once. *Bearbeiten* changes or removes people, each with an optional photo. There is room for eight people and names in all. The browser cuts photos to a small square before sending them, and the planner keeps them in its own storage, behind the password.
 - *Normale Woche ändern* under *Bearbeiten* sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Zurück zur normalen Woche* in a day's menu lets that day follow the normal week again.
-- Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal.
+- Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal, olive, sand. Nobody else gets the same one.
 - Every event looks the same. Only the small circle with the person's initial has their colour.
 - Today's name has the colour of whoever is there, or a calm blue-green when nobody is chosen.
 - On a day with Kita and someone else, Kita comes first. All faces on a day have the same size.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
 - The list of dishes belongs to the family. A new dish typed in the dinner window joins it. The cross on a dish deletes it from the list, and days that already have it keep it. The cross shows when you point at a dish, or hold it on a touch screen.
 - The planner's own text is in German. Events keep the language they were written in.
-- Events of someone called Alle, Everyone, Family, Iedereen or Gezin get a dot in the month and stay visible when you tap one person.
+- Alle, Everyone, Family, Iedereen or Gezin is not a person you can choose for a day. Their events get a dot in the month and stay visible when you tap one person.
 
 ## Good to know
 
