@@ -151,6 +151,7 @@ export class FamilyStore extends DurableObject {
     const list = this.everybody(), old = this.who().find((w) => w.id === id);
     if (action !== 'add' && !old) return 'not_found';
     if (action === 'remove') {
+      if (this.profiles().some((p) => p.id === old.profile && p.url)) return 'has_calendar';
       this.ctx.storage.transactionSync(() => {
         this.sql.exec('DELETE FROM who WHERE id = ?', id);
         if (old.profile) this.sql.exec('DELETE FROM profiles WHERE id = ?', old.profile);

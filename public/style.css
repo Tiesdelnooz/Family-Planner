@@ -179,7 +179,7 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 .person:has(:checked), button.person { background: var(--c); }
 .person .face, .person span { flex: none; width: 3.75rem; height: 3.75rem; }
 .person b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
-.person > svg:last-child { flex: none; width: 1.4rem; height: 1.4rem; }
+.person > svg { flex: none; width: 1.4rem; height: 1.4rem; }
 .person input { flex: none; width: 1.75rem; height: 1.75rem; margin: 0; padding: 0; appearance: none; border: 2px solid #758391; border-radius: 50%; background: #fff; cursor: inherit; }
 .person :checked { border-color: #1d4ed8; background: #1d4ed8; }
 .person input + svg:last-child { position: absolute; right: 1.4rem; width: 1.15rem; height: 1.15rem; stroke-width: 3.2; color: #fff; pointer-events: none; }
@@ -210,6 +210,8 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 #person > .error, #who .actions { grid-column: 1 / -1; }
 #who .actions { justify-content: flex-end; }
 #who .actions .primary { min-height: max(44px, 3rem); padding: 0 1.4rem; border-radius: .9rem; }
+#linked { margin: 0 auto 0 0; align-self: center; display: flex; align-items: center; gap: .5rem; color: #44505c; }
+#linked svg { flex: none; width: 1.4rem; height: 1.4rem; }
 #who .actions .danger { margin: 0 auto 0 0; }
 #who .actions .danger:not(.sure) { margin-left: -1rem; }
 .primary:disabled { opacity: .4; }

@@ -180,6 +180,7 @@ function whoTile(n, day) {
 }
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 
+const CALENDAR = 'M4 6.500h16V20H4zM4 11h16M8.500 4v4M15.500 4v4';
 const CROSS = 'M6 6l12 12M18 6L6 18';
 const BACK = 'M14.500 5l-7 7 7 7';
 const PLUS = 'M12 5v14M5 12h14';
@@ -351,6 +352,8 @@ function openWindow(dialog, active = dialog) {
 const MAX_PER_DAY = 4;
 let whoDay;
 const isListFull = () => who.length + config.people.filter((p) => isEveryone(p.name)).length >= MAX_PEOPLE;
+// The calendar settings decide about these people, so they can't be removed here.
+const hasCalendar = (w) => config.people.some((p) => p.id === w.profile && p.calendar);
 const isFull = () => peopleOn(whoDay).length >= MAX_PER_DAY;
 function openWho(n) {
   whoDay = n;
@@ -373,8 +376,8 @@ function showWho(view) {
   if (view === 'list') listWho();
   if (view === 'edit') {
     $('is-normal').hidden = $('follow-normal').hidden = true;
-    $('who-list').replaceChildren(...who.map((w) => el('button', { class: 'person', colour: whoColour(w), 'aria-label': `${w.name} ändern`, onclick: () => editPerson(w) },
-      faceOf(w), el('b', { text: w.name }), icon(PENCIL))), ...newPerson());
+    $('who-list').replaceChildren(...who.map((w) => el('button', { class: 'person', colour: whoColour(w), 'aria-label': `${w.name} ändern${hasCalendar(w) ? ', mit Kalender verbunden' : ''}`, onclick: () => editPerson(w) },
+      faceOf(w), el('b', { text: w.name }), ...(hasCalendar(w) ? [icon(CALENDAR)] : []), icon(PENCIL))), ...newPerson());
     if (isFull() && !isListFull()) $('who-line').textContent += `. Am ${DAYS[weekday(whoDay)]} sind schon ${MAX_PER_DAY} da`;
   }
   $('who').focus();
@@ -467,6 +470,9 @@ function editProfile(p) {
 }
 function editPerson(w) {
   openForm('person', w);
+  const fixed = Boolean(w && hasCalendar(w));
+  if (fixed) $('remove-person').hidden = true;
+  $('linked').hidden = !fixed;
   $('save-person').textContent = w ? 'Speichern' : 'Hinzufügen';
   $('save-person').disabled = !w;
   photo = undefined;
@@ -504,6 +510,7 @@ const SETTINGS_ERRORS = {
   same_name: 'Diesen Namen gibt es schon.',
   same_link: 'Dieser Link gehört schon zu einem anderen Namen.',
   day_full: `An einem Tag sind höchstens ${MAX_PER_DAY} Personen da.`,
+  has_calendar: 'Ist mit einem Kalender verbunden. Entferne ihn zuerst in den Einstellungen.',
   too_many: 'Mehr passen nicht. Entferne zuerst jemanden.',
   not_found: 'Diesen Namen gibt es nicht mehr.'
 };
@@ -603,6 +610,7 @@ $('login').addEventListener('submit', async (event) => {
 });
 $('open-settings').addEventListener('click', () => { listSettings(); openWindow($('settings')); });
 $('add-profile').addEventListener('click', () => editProfile(null));
+$('linked').prepend(icon(CALENDAR));
 $('open-normal').addEventListener('click', openNormal);
 $('normal').addEventListener('submit', (event) => { event.preventDefault(); change('normal', 'PUT', { week: draft }); });
 $('edit-who').addEventListener('click', () => showWho('edit'));
@@ -622,7 +630,7 @@ for (const kind of ['profile', 'person']) {
   $('remove-' + kind).addEventListener('click', () => {
     const button = $('remove-' + kind);
     if (button.className === 'danger sure') change(kind, 'DELETE');
-    else { button.className = 'danger sure'; button.textContent = kind === 'person' && changing.profile ? 'Mit Kalender entfernen?' : 'Wirklich entfernen?'; }
+    else { button.className = 'danger sure'; button.textContent = 'Wirklich entfernen?'; }
   });
 }
 $('person-name').addEventListener('input', () => {
