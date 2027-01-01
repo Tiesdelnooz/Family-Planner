@@ -124,6 +124,7 @@ html:not(.zoomed) :is(.swipe, .swipe *) { touch-action: pan-y pinch-zoom; }
 .past .event { background: none; }
 .event > span { display: flex; justify-content: space-between; align-items: center; min-height: 1.6rem; gap: .2rem; }
 .event svg { width: 1.75rem; height: 1.75rem; margin-left: auto; stroke-width: 1.6; }
+.event span > svg:first-child { margin-left: 0; }
 .event b { font-weight: 800; white-space: nowrap; }
 .all-day { font-size: .76rem; }
 .now .all-day { font-size: 1.1rem; }

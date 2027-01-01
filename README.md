@@ -32,6 +32,15 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 - The planner's own text is in German. Events keep the language they were written in.
 - Alle, Everyone, Family, Iedereen or Gezin is not a person you can choose for a day. Their events get a dot in the month and stay visible when you tap one person.
 
+## Birthdays from Google Contacts
+
+Google has no secret address for its own birthdays. The script in [`google/`](google) copies them to a separate, hidden calendar in the same Google account, every night.
+
+- It can read contacts, and reach only calendars that it made itself. It never changes a contact or the birthdays in Google Calendar.
+- In [Apps Script](https://script.google.com), make a project and paste `birthdays.gs` and `appsscript.json` into it. The second file shows after you tick *Show "appsscript.json" manifest file in editor* in the project settings. Run `trialRun` to see the list, then `setUp`. `undo` removes everything again.
+- Then add a name `Geburtstage` in the planner's settings, with the secret address of the new calendar. A calendar with this name (or Birthdays, Verjaardagen) is not a person and takes none of the eight places. Its events have a cake, and the age when the contact has a year of birth.
+- Birthdays that were typed straight into Google Calendar, without a contact, are not copied.
+
 ## Good to know
 
 - On a touch screen, swipe left or right over the week or the month for the next or previous one. The arrows do the same.

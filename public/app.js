@@ -1,7 +1,7 @@
 import ICAL from './vendor/ical.js';
-import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
-import { iconFor } from './icons.js';
-import { COLOURS, FACES, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
+import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
+import { CAKE, iconFor } from './icons.js';
+import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
@@ -32,7 +32,7 @@ const monthOf = (n) => date(n).getUTCMonth();
 const short = (n) => `${date(n).getUTCDate()}.\u00a0${MONTHS[monthOf(n)].slice(0, 3)}`;
 const long = (n) => `${DAYS[weekday(n)]}, ${date(n).getUTCDate()}. ${MONTHS[monthOf(n)]}`;
 const firstOf = (year, month) => Date.UTC(year, month, 1) / 86400000;
-const colour = (person) => COLOURS[(config.people[person]?.colour ?? person) % COLOURS.length];
+const colour = (person) => isBirthday({ person }) ? '#f1f3f6' : COLOURS[(config.people[person]?.colour ?? person) % COLOURS.length];
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -102,6 +102,7 @@ function show(id) {
 }
 
 function isFamily(e) { return isEveryone(config.people[e.person]?.name || ''); }
+function isBirthday(e) { return isBirthdays(config.people[e.person]?.name || ''); }
 const eventsOn = (n) => events[dayKey(n)] || [];
 
 function render() {
@@ -112,7 +113,7 @@ function render() {
   $('current-week').hidden = now >= monday && now <= sunday;
 
   $('people').className = only === null ? '' : 'filtered';
-  $('people').replaceChildren(...config.people.map((p, i) => el('button', {
+  $('people').replaceChildren(...config.people.map((p, i) => isBirthday({ person: i }) ? '' : el('button', {
     colour: colour(i), 'aria-pressed': String(only === i),
     onclick: () => { only = only === i ? null : i; render(); }
   }, initials(i), p.name)));
@@ -190,16 +191,16 @@ const POT = 'M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M9 6V4M12 6V3M15 6
 function initials(i) {
   const start = (p, length) => [...p.name.trim()].slice(0, length).join('');
   const p = config.people[i], one = start(p, 1).toUpperCase();
-  const shared = config.people.some((x, j) => j !== i && start(x, 1).toUpperCase() === one);
+  const shared = config.people.some((x, j) => j !== i && !isBirthdays(x.name) && start(x, 1).toUpperCase() === one);
   return el('span', { class: 'initials', 'aria-hidden': 'true', colour: colour(i), text: shared ? one + start(p, 2).slice(one.length) : one });
 }
 // Only the small circle has the person's colour. There is room for a picture today, not in the narrow days.
 function eventCard(e, n, isToday) {
-  const p = config.people[e.person], picture = isToday && iconFor(e.title);
+  const p = config.people[e.person], cake = isBirthday(e), picture = isToday && !cake && iconFor(e.title);
   return el('button', {
-    class: only === null || e.person === only || isFamily(e) ? 'event' : 'event dim',
+    class: only === null || e.person === only || isFamily(e) || cake ? 'event' : 'event dim',
     'aria-label': `${e.time || 'Ganztags'}, ${e.title}${p ? ', ' + p.name : ''}`, onclick: () => openDetail(e, n)
-  }, el('span', {}, el('b', { class: e.time ? '' : 'all-day', text: e.time || 'Ganztags' }), ...(picture ? [icon(picture)] : []), ...(p ? [initials(e.person)] : [])), el('div', { text: e.title }));
+  }, el('span', {}, cake && !e.time ? icon(CAKE) : el('b', { class: e.time ? '' : 'all-day', text: e.time || 'Ganztags' }), ...(picture ? [icon(picture)] : []), ...(p && !cake ? [initials(e.person)] : [])), el('div', { text: e.title }));
 }
 // Long words get smaller letters, so they fit beside each other in a narrow day.
 function dish(name) {
@@ -228,7 +229,8 @@ function readCalendars() {
       if (!failed.includes(config.people[person].name)) failed.push(config.people[person].name);
       continue;
     }
-    for (const e of list) (next[e.date] ??= []).push(assignPerson(e, config.people, person));
+    const cakes = isBirthday({ person });
+    for (const e of list) (next[e.date] ??= []).push(cakes ? birthday(e, person) : assignPerson(e, config.people, person));
   }
   for (const list of Object.values(next)) list.sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.person - b.person);
   events = next;

@@ -19,4 +19,5 @@ const ICONS = [
   [/visit|bezoek|oma|opa|grand|friends|vrienden|logeren|oppas|babysit|besuch|freunde/, 'M3 12l9-8 9 8M5 10.500V21h14V10.500M10 21v-6h4v6'],
   [/new year|christmas|kerst|sinterklaas|oud en nieuw|nieuwjaar|easter|pasen|koningsdag|weihnacht|nikolaus|silvester|neujahr|ostern/, 'M12 3l2.800 5.800 6.200.8-4.500 4.400 1.100 6.300L12 17.300l-5.600 3 1.100-6.300L3 9.600l6.200-.8z']
 ];
+export const CAKE = ICONS[0][1];
 export const iconFor = (title) => ICONS.find(([words]) => words.test(title.toLowerCase()))?.[1];
