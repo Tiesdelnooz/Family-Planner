@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
-import { isEveryone, MAX_PEOPLE } from '../public/who.js';
+import { isBirthdays, isEveryone, MAX_PEOPLE } from '../public/who.js';
 
 const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
@@ -112,7 +112,7 @@ export class FamilyStore extends DurableObject {
   }
   // Everyone with a name tag is a person who can be there on a day, with the same name and colour.
   joinPeople() {
-    const tags = this.profiles();
+    const tags = this.profiles().filter((p) => !isBirthdays(p.name)); // birthdays have no person and no colour
     for (const w of this.who()) {
       if (w.profile && !tags.some((p) => p.id === w.profile && !isEveryone(p.name))) this.sql.exec('UPDATE who SET profile = NULL WHERE id = ?', w.id);
     }
@@ -133,10 +133,10 @@ export class FamilyStore extends DurableObject {
     this.sql.exec("UPDATE who SET id = 'p' || seq WHERE seq = ?", seq);
     return 'p' + seq;
   }
-  // All people, and the name tags that aren't a person.
+  // All people, and the name tags that aren't a person. Birthdays don't count.
   everybody() {
     const list = this.who();
-    return [...list, ...this.profiles().filter((p) => !list.some((w) => w.profile === p.id))];
+    return [...list, ...this.profiles().filter((p) => !isBirthdays(p.name) && !list.some((w) => w.profile === p.id))];
   }
   // photo is the version of the photo, or 0 without one. profile is the id of the name tag, if any.
   who() {
@@ -225,17 +225,19 @@ export class FamilyStore extends DurableObject {
     const old = list.find((p) => p.id === id);
     if (action !== 'add' && !old) return 'not_found';
     const others = list.filter((p) => p !== old);
+    const isNew = action !== 'remove' && !isBirthdays(name) && (action === 'add' || isBirthdays(old.name)); // takes a place and a colour
     // Someone without a name tag gets this one when it has their name.
-    const person = action === 'remove' ? null : people.find((w) => !w.profile && sameName(w.name, name));
+    const person = action === 'remove' || isBirthdays(name) ? null : people.find((w) => !w.profile && sameName(w.name, name));
     if (action !== 'remove') {
       if (others.some((p) => sameName(p.name, name)) || (person && people.some((w) => w.profile === id))) return 'same_name';
       if (url && others.some((p) => p.url === url)) return 'same_link';
     }
-    if (action === 'add' && !person && this.everybody().length >= MAX_PEOPLE) return 'too_many';
+    if (isNew && !person && this.everybody().length >= MAX_PEOPLE) return 'too_many';
     this.ctx.storage.transactionSync(() => {
+      const colour = isNew ? person?.colour ?? freeColour(this.everybody()) : old?.colour ?? 0;
       if (action === 'remove') this.sql.exec('DELETE FROM profiles WHERE id = ?', id);
-      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, id);
-      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', person?.colour ?? freeColour(this.everybody()));
+      else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, colour = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, colour, id);
+      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', colour);
       if (!this.has('own_profiles')) this.set('own_profiles');
       this.joinPeople();
     });
