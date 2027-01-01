@@ -117,6 +117,7 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 .dinner .empty { color: #55616c; }
 
 dialog { border: 0; border-radius: 1rem; padding: 1.5rem; color: inherit; background: #fff; width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); }
+dialog:focus { outline: 0; }
 dialog::backdrop { background: rgb(23 33 43 / .45); }
 dialog[open] { display: grid; gap: 1.1rem; }
 /* Dinner: three gaps only. 2rem at the edge, 1.5rem between groups, .75rem between dishes. */
