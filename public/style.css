@@ -59,6 +59,13 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 #notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.4rem); line-height: 1.6; border-radius: .5rem; }
 #notes::placeholder { color: #6b5d1f; }
 
+/* When the calendars last loaded. Quiet, with a tap area that is larger than it looks. */
+#refresh { flex: none; align-self: flex-start; min-height: 44px; margin: -.6rem 0 -.9rem; padding: 0 .9rem; display: flex; align-items: center; gap: .45rem; border-radius: .75rem; color: #55616c; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#refresh svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
+#refresh.busy svg { animation: turn .8s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #refresh.busy svg { animation: none; opacity: .4; } }
+
 #week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
 .day { min-height: 0; display: flex; flex-direction: column; gap: .5rem; padding: .45rem; border-radius: 1.1rem; background: #fff; container-type: inline-size; }
 /* A little space sets the weekend apart. */
