@@ -60,24 +60,27 @@
   </aside>
 </main>
 
-<dialog id="dinner" tabindex="-1" aria-labelledby="dinner-title dinner-day">
+<dialog id="dinner" class="sheet" aria-labelledby="dinner-title dinner-day">
   <div class="top"><div><h2 id="dinner-title">Abendessen</h2><p id="dinner-day"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
   <form id="find">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.500a6.500 6.500 0 1 1-13 0 6.500 6.500 0 0 1 13 0M15.500 15.500L20 20"/></svg>
     <input id="dish-search" type="search" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Suchen oder hinzufügen" aria-label="Gericht suchen oder hinzufügen" aria-controls="dishes">
   </form>
   <div id="dishes"></div>
-  <div class="dinner-foot">
+  <div class="foot">
     <p id="dish-status" role="status"></p>
     <button id="undo-dish" class="plain" hidden>Rückgängig</button>
     <button id="clear-dinner" class="plain">Auswahl entfernen</button>
   </div>
 </dialog>
 
-<dialog id="who" aria-labelledby="who-title">
-  <div class="dialog-head"><h2 id="who-title"></h2><button class="soft" data-close>Fertig</button></div>
+<dialog id="who" class="sheet" aria-labelledby="who-title who-day">
+  <div class="top"><div><h2 id="who-title">Wer ist da?</h2><p id="who-day"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
   <div id="who-list"></div>
-  <button id="follow-normal" class="soft">Wie in der normalen Woche</button>
+  <div class="foot">
+    <p id="is-normal">Wie in der normalen Woche</p>
+    <button id="follow-normal" class="plain">Zurück zur normalen Woche</button>
+  </div>
 </dialog>
 
 <dialog id="settings" aria-labelledby="settings-title">

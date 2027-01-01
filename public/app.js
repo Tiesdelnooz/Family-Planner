@@ -307,31 +307,38 @@ function openDetail(e, n) {
   $('detail-when').textContent = `${long(n)}, ${e.time ? e.time + (e.end ? ' bis ' + e.end : '') + ' Uhr' : 'ganztags'}`;
   $('detail-where').textContent = e.location;
   $('detail-who').textContent = config.people[e.person]?.name || '';
-  $('detail').showModal();
+  openWindow($('detail'));
+}
+// Without this, the browser highlights the button that closes the window.
+function openWindow(dialog, active = dialog) {
+  dialog.tabIndex = -1;
+  dialog.showModal();
+  active.focus();
 }
 function openWho(n) {
   const day = dayKey(n);
-  $('who-title').textContent = `Wer ist am ${DAYS[weekday(n)]} da?`;
+  const showNormal = () => { $('follow-normal').hidden = !days[day]; $('is-normal').hidden = Boolean(days[day]); };
+  $('who-day').textContent = long(n);
   $('who-list').replaceChildren(...who.map((w) => {
     const box = el('input', { type: 'checkbox', id: 'who-' + w.id });
     box.checked = thereOn(n).includes(w.id);
     box.addEventListener('change', () => {
       const there = who.map((x) => x.id).filter((id) => $('who-' + id)?.checked);
       days[day] = there;
-      $('follow-normal').hidden = false;
+      showNormal();
       render();
       save('day/' + day, { who: there });
     });
-    return el('label', { colour: whoColour(w) }, faceOf(w), el('b', { text: w.name }), box);
+    return el('label', { colour: whoColour(w) }, faceOf(w), el('b', { text: w.name }), box, icon(CHECK));
   }));
-  $('follow-normal').hidden = !days[day];
+  showNormal();
   $('follow-normal').onclick = () => {
     delete days[day];
     $('who').close();
     render();
     save('day/' + day, { who: null });
   };
-  $('who').showModal();
+  openWindow($('who'));
 }
 
 // The settings menu: a list, with one form for a name tag and one for a person on the day tiles.
@@ -439,9 +446,8 @@ function openDinner(n) {
   $('dishes').classList.remove('deleting');
   $('dishes').style.flexBasis = $('dinner').style.marginTop = '';
   listDishes();
-  $('dinner').showModal();
   // Ready for typing, but not on a touch screen, where that would bring up the keyboard.
-  (matchMedia('(hover: hover) and (pointer: fine)').matches ? $('dish-search') : $('dinner')).focus();
+  openWindow($('dinner'), matchMedia('(hover: hover) and (pointer: fine)').matches ? $('dish-search') : undefined);
   $('dishes').scrollTop = 0;
   // Keeps its place and height while searching and deleting, so nothing jumps.
   $('dinner').style.marginTop = $('dinner').getBoundingClientRect().top + 'px';
@@ -507,7 +513,7 @@ $('login').addEventListener('submit', async (event) => {
       : error.status === 429 ? 'Zu viele Versuche. Warte 15 Minuten.' : 'Der Planer ist nicht erreichbar. Versuche es noch einmal.';
   }
 });
-$('open-settings').addEventListener('click', () => { listSettings(); $('settings').showModal(); });
+$('open-settings').addEventListener('click', () => { listSettings(); openWindow($('settings')); });
 $('add-profile').addEventListener('click', () => editProfile(null));
 $('open-normal').addEventListener('click', openNormal);
 $('normal').addEventListener('submit', (event) => { event.preventDefault(); change('normal', 'PUT', { week: draft }); });
