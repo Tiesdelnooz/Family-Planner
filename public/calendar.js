@@ -78,12 +78,12 @@ function birthYear(description) {
   const found = description?.match(/^Geburtsjahr: (\d{4}|unbekannt)/);
   return found ? { born: Number(found[1]) || 0 } : {};
 }
-// "Alex" on a birthday becomes "Alex wird 40".
+// "Alex" on a birthday becomes "Alex wird 40". The card shows the name and the rest of it apart.
 export function birthday(event, person) {
   const { born, ...rest } = event;
   const age = born ? Number(event.date.slice(0, 4)) - born : 0;
-  const title = born === undefined ? event.title : age > 0 ? `${event.title} wird ${age}` : `${event.title} hat Geburtstag`;
-  return { ...rest, title, person };
+  const name = event.title, turns = born === undefined ? '' : age > 0 ? `wird ${age}` : 'hat Geburtstag';
+  return { ...rest, title: `${name} ${turns}`.trim(), person, name, turns };
 }
 
 // "Kids: swimming" in a shared calendar belongs to Kids.

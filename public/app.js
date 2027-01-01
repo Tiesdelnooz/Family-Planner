@@ -196,11 +196,19 @@ function initials(i) {
 }
 // Only the small circle has the person's colour. There is room for a picture today, not in the narrow days.
 function eventCard(e, n, isToday) {
-  const p = config.people[e.person], cake = isBirthday(e), picture = isToday && !cake && iconFor(e.title);
+  if (isBirthday(e) && !e.time) return birthdayCard(e, n);
+  const p = config.people[e.person], picture = isToday && iconFor(e.title);
   return el('button', {
-    class: only === null || e.person === only || isFamily(e) || cake ? 'event' : 'event dim',
+    class: only === null || e.person === only || isFamily(e) || isBirthday(e) ? 'event' : 'event dim',
     'aria-label': `${e.time || 'Ganztags'}, ${e.title}${p ? ', ' + p.name : ''}`, onclick: () => openDetail(e, n)
-  }, el('span', {}, cake && !e.time ? icon(CAKE) : el('b', { class: e.time ? '' : 'all-day', text: e.time || 'Ganztags' }), ...(picture ? [icon(picture)] : []), ...(p && !cake ? [initials(e.person)] : [])), el('div', { text: e.title }));
+  }, el('span', {}, el('b', { class: e.time ? '' : 'all-day', text: e.time || 'Ganztags' }), ...(picture ? [icon(picture)] : []), ...(p ? [initials(e.person)] : [])), el('div', { text: e.title }));
+}
+function birthdayCard(e, n) {
+  const cake = face(CAKE);
+  cake.setAttribute('viewBox', '0 16 160 120');
+  cake.setAttribute('class', 'cake');
+  return el('button', { class: 'event birthday', 'aria-label': e.turns ? e.title : `Geburtstag: ${e.title}`, onclick: () => openDetail(e, n) },
+    cake, el('div', {}, el('b', { text: e.name }), e.turns));
 }
 // Long words get smaller letters, so they fit beside each other in a narrow day.
 function dish(name) {

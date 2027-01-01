@@ -19,5 +19,19 @@ const ICONS = [
   [/visit|bezoek|oma|opa|grand|friends|vrienden|logeren|oppas|babysit|besuch|freunde/, 'M3 12l9-8 9 8M5 10.500V21h14V10.500M10 21v-6h4v6'],
   [/new year|christmas|kerst|sinterklaas|oud en nieuw|nieuwjaar|easter|pasen|koningsdag|weihnacht|nikolaus|silvester|neujahr|ostern/, 'M12 3l2.800 5.800 6.200.8-4.500 4.400 1.100 6.300L12 17.300l-5.600 3 1.100-6.300L3 9.600l6.200-.8z']
 ];
-export const CAKE = ICONS[0][1];
+const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+const candle = (x, colour) => [
+  [`M${x - 3.5} 36h7v30h-7z`, colour],
+  [`M${x} 21c5 6 5 13 0 13s-5-7 0-13`, '#fcad2b'],
+  [`M${x} 27c2.5 3 2.5 7 0 7s-2.5-4 0-7`, '#fff0c2']
+];
+// The birthday cake, drawn in a box of 160 by 120 that starts at 0 16. Each shape is [path, fill, stroke].
+export const CAKE = [
+  ...candle(56, '#9ac3fc'), ...candle(80, '#fc9eb9'), ...candle(104, '#86d99e'),
+  ['M8 127a72 8 0 1 0 144 0a72 8 0 1 0-144 0', '#d5dbe1'],
+  ['M22 84h116v36c0 5-116 5-116 0z', '#f3d2a8'],
+  ['M22 101h116v6H22z', '#fc9eb9'],
+  ['M22 72c0-12 116-12 116 0v13c0 8-12 8-12 1 0 12-16 12-16 2 0 9-15 9-15 0 0 14-17 14-17 1 0 8-14 8-14-1 0 11-16 11-16 0 0 6-14 6-14-2 0 7-12 6-12-1z', '#fff', '#f6b6c8'],
+  ...[[40, 72, '#fc9eb9'], [62, 69, '#9ac3fc'], [88, 70, '#fcad2b'], [112, 72, '#86d99e'], [126, 76, '#cdaff6'], [52, 78, '#fc9eb9'], [100, 77, '#9ac3fc']].map(([x, y, colour]) => [dot(x, y, 2.6), colour])
+];
 export const iconFor = (title) => ICONS.find(([words]) => words.test(title.toLowerCase()))?.[1];

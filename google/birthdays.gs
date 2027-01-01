@@ -1,7 +1,9 @@
-// Copies the birthdays in your Google Contacts to a separate, hidden calendar named "Geburtstage",
+// Copies the birthdays in your Google Contacts to a separate calendar named "Geburtstage",
 // because Google has no secret address for its own birthdays.
 //
 // It can only read your contacts. In Google Calendar it can only reach calendars that it made itself.
+// Google does not let it hide that calendar with so few permissions, so do that once yourself:
+// in Google Calendar, point at "Geburtstage", click the three dots and choose "Hide from list".
 //
 //   trialRun       shows the birthdays it finds, and changes nothing
 //   setUp          makes the calendar, copies the birthdays, and repeats that every night
@@ -23,7 +25,6 @@ function trialRun() {
 function setUp() {
   oneAtATime(() => {
     if (!findCalendar()) makeCalendar();
-    hideCalendar();
     copy();
     stopNightly();
     ScriptApp.newTrigger('copyBirthdays').timeBased().everyDays(1).atHour(4).create();
@@ -136,9 +137,6 @@ function findCalendar() {
 function makeCalendar() {
   const calendar = Calendar.Calendars.insert({ summary: NAME, description: 'Copies of the birthdays in Google Contacts, for the family planner.', timeZone: Session.getScriptTimeZone() });
   saved().setProperty('calendar', calendar.id);
-}
-function hideCalendar() {
-  Calendar.CalendarList.patch({ hidden: true, selected: false }, saved().getProperty('calendar'));
 }
 function stopNightly() {
   for (const trigger of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(trigger);

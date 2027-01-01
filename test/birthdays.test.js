@@ -11,7 +11,7 @@ const person = (id, name, ...dates) => ({ resourceName: 'people/' + id, names: [
 
 // Stands in for the parts of Google that the script uses.
 function google(contacts) {
-  const g = { contacts, calendars: new Map(), list: {}, triggers: [], props: {}, log: [], writes: 0 };
+  const g = { contacts, calendars: new Map(), triggers: [], props: {}, log: [], writes: 0 };
   const gone = () => { throw Object.assign(new Error('Not Found'), { details: { code: 404 } }); };
   const events = (id) => g.calendars.get(id) ?? gone();
   const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -28,7 +28,6 @@ function google(contacts) {
         insert: () => { g.writes++; const id = 'cal' + next++; g.calendars.set(id, new Map()); return { id }; },
         remove: (id) => { g.writes++; g.calendars.delete(id); }
       },
-      CalendarList: { patch: (body, id) => { g.writes++; g.list[id] = copy(body); } },
       Events: {
         list: (id) => ({ items: [...events(id).values()] }),
         insert: (body, id) => { g.writes++; const event = { ...copy(body), id: 'e' + next++ }; events(id).set(event.id, event); },
@@ -61,7 +60,7 @@ test('the trial run lists birthdays and changes nothing', () => {
   assert.deepEqual(g.triggers, []);
   assert.match(g.log[0], /Found 3 birthdays:\n02\.01\. {6}Kim Test\n29\.02\.2000  Leap Test\n03\.05\.1987  Alex Test$/);
 });
-test('makes one hidden calendar, and copies each birthday once, however often it runs', () => {
+test('makes one calendar, and copies each birthday once, however often it runs', () => {
   const g = google(family());
   g.run('setUp');
   const { writes } = g;
@@ -71,7 +70,6 @@ test('makes one hidden calendar, and copies each birthday once, however often it
   assert.equal(g.calendars.size, 1);
   assert.equal(g.copies().length, 3);
   assert.deepEqual(g.triggers, ['copyBirthdays']);
-  assert.deepEqual(Object.values(g.list), [{ hidden: true, selected: false }]);
 });
 test('follows new, changed and deleted contacts, but not an empty answer', () => {
   const g = google(family());
@@ -108,6 +106,8 @@ test('the planner shows the copies with the age', () => {
     '2028-01-02 Kim Test hat Geburtstag', '2028-02-29 Leap Test wird 28', '2028-05-03 Alex Test wird 41'
   ]);
   assert.equal(list[0].person, 4);
+  const alex = list.find((e) => e.date === '2027-05-03');
+  assert.deepEqual([alex.name, alex.turns], ['Alex Test', 'wird 40']);
   assert.equal(birthday({ date: '2027-01-02', title: 'Party at Kim' }, 4).title, 'Party at Kim'); // typed by hand
 });
 test('only a calendar with the name for birthdays is one', () => {
