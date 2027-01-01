@@ -2,7 +2,7 @@ import ICAL from './vendor/ical.js';
 import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
-import { ageText, arrangeTodos, dueText, weekEnds } from './todos.js';
+import { ageText, arrangeTodos, dateText, dueText, weekEnds } from './todos.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
@@ -744,8 +744,8 @@ function openTodo(todo) {
   $('todo-line').textContent = todo ? `Auf der Liste ${ageText(today() - dayNumber(todo.since))}` : 'Für alle sichtbar';
   $('todo-text').value = todo?.text ?? '';
   const ends = weekEnds(today());
-  $('this-week').textContent = dueText(ends[0], today());
-  $('next-week-end').textContent = dueText(ends[1], today());
+  $('this-week').textContent = `bis ${dateText(ends[0])}`;
+  $('next-week-end').textContent = `bis ${dateText(ends[1])}`;
   // One from before every to-do needed a deadline has nothing chosen yet.
   const when = !todo ? 'this' : todo.due ? ['this', 'next'][ends.indexOf(todo.due)] ?? 'date' : todo.someday ? 'someday' : '';
   for (const choice of $('todo-form').elements.when) choice.checked = choice.value === when;

@@ -11,8 +11,9 @@ const names = (list) => list.map((t) => t.todo.text);
 test('ages and dates are written in words', () => {
   assert.deepEqual([0, 1, 5, 7, 20, 59, 60, 95].map(ageText),
     ['seit heute', 'seit gestern', 'seit 5 Tagen', 'seit 1 Woche', 'seit 2 Wochen', 'seit 8 Wochen', 'seit 2 Monaten', 'seit 3 Monaten']);
-  assert.deepEqual(['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-04', '2027-01-08'].map((d) => dueText(d, now)),
-    ['war bis 31.\u00a0Dez', 'bis heute', 'bis morgen', 'bis Montag', 'bis 8.\u00a0Jan']);
+  assert.deepEqual(['2026-12-31', '2027-01-02', '2027-01-03', '2027-01-05', '2027-01-10', '2027-01-15'].map((d) => dueText(d, now)),
+    ['war bis Do, 31.\u00a0Dez', 'Sa, 2.\u00a0Jan', 'Diese Woche', 'Di, 5.\u00a0Jan', 'Nächste Woche', 'Fr, 15.\u00a0Jan']);
+  assert.equal(dueText('2027-01-10', dayNumber('2027-01-04')), 'Diese Woche'); // on the next Monday
 });
 
 test('deadlines go by date, someday goes by age', () => {

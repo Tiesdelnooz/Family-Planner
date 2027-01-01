@@ -1,6 +1,6 @@
 import { dayKey, dayNumber } from './calendar.js';
 
-const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MONTHS = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 // Days are numbers here, as in calendar.js.
@@ -11,18 +11,20 @@ export function ageText(days) {
   if (days < 60) { const weeks = Math.floor(days / 7); return `seit ${weeks} ${weeks === 1 ? 'Woche' : 'Wochen'}`; }
   return `seit ${Math.floor(days / 30)} Monaten`;
 }
-export function dueText(due, now) {
-  const left = dayNumber(due) - now, day = new Date(due);
-  const written = `${day.getUTCDate()}.\u00a0${MONTHS[day.getUTCMonth()]}`;
-  if (left < 0) return `war bis ${written}`;
-  if (left < 2) return left ? 'bis morgen' : 'bis heute';
-  return left < 7 ? `bis ${DAYS[day.getUTCDay()]}` : `bis ${written}`;
+export function dateText(key) {
+  const day = new Date(key);
+  return `${DAYS[day.getUTCDay()]}, ${day.getUTCDate()}.\u00a0${MONTHS[day.getUTCMonth()]}`;
 }
 
 // The Sundays that end this week and the next one.
 export function weekEnds(now) {
   const sunday = now + (7 - new Date(dayKey(now)).getUTCDay()) % 7;
   return [dayKey(sunday), dayKey(sunday + 7)];
+}
+// The same words as in the window where the deadline is chosen. Next week turns into this week by itself.
+export function dueText(due, now) {
+  if (dayNumber(due) < now) return `war bis ${dateText(due)}`;
+  return ['Diese Woche', 'Nächste Woche'][weekEnds(now).indexOf(due)] ?? dateText(due);
 }
 
 // What the list shows: the ones with a deadline by date, and the ones for someday by age. A done to-do stays until the end of the day.
