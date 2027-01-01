@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, readTodo, today, tomorrow, weekdayOf } from './config.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, readTodo, tomorrow, weekdayOf } from './config.js';
 import { VERSION } from '../public/vendor/version.js';
 import { isBirthdays, isEveryone, MAX_PEOPLE } from '../public/who.js';
 
@@ -7,7 +7,8 @@ const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
 const DISHES = ['Curry', 'Pfannkuchen', 'Wraps'];
 const MAX_DISHES = 200;
-const MAX_TODOS = 200;
+const MAX_TODOS = 200; // that are not done
+const MAX_DONE = 20;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
 const MAX_PER_DAY = 4;
@@ -57,6 +58,9 @@ export class FamilyStore extends DurableObject {
       this.sql.exec('ALTER TABLE profiles ADD COLUMN place INTEGER NOT NULL DEFAULT 0'); // in the list, smallest first
       this.sql.exec('UPDATE profiles SET place = id');
       for (const p of this.profiles().filter((p) => isBirthdays(p.name))) this.placeTag(p.id, true);
+    }
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'doneAt'").toArray().length) {
+      this.sql.exec('ALTER TABLE todos ADD COLUMN doneAt INTEGER'); // tells which was done last
     }
     const isNew = !this.has('who');
     if (isNew) {
@@ -226,20 +230,24 @@ export class FamilyStore extends DurableObject {
     else this.sql.exec('DELETE FROM days WHERE date = ?', date);
     return '';
   }
-  // Dates are written as 2027-01-31. A to-do that was done is gone the next day.
+  // Dates are written as 2027-01-31.
   todos() {
-    this.sql.exec('DELETE FROM todos WHERE done < ?', today(this.env.TIME_ZONE || 'Europe/Amsterdam'));
-    return this.sql.exec('SELECT id, text, since, due, someday, done FROM todos').toArray().map((t) => ({ ...t, someday: Boolean(t.someday) }));
+    return this.sql.exec('SELECT id, text, since, due, someday, done, doneAt FROM todos').toArray().map((t) => ({ ...t, someday: Boolean(t.someday) }));
   }
   // Changes only the given fields, so that two people can change the same to-do. One that was deleted meanwhile stays deleted.
   changeTodo(id, { isNew, gone, ...fields }) {
     if (gone) this.sql.exec('DELETE FROM todos WHERE id = ?', id);
-    else if (isNew && this.sql.exec('SELECT COUNT(*) AS n FROM todos WHERE id <> ?', id).one().n >= MAX_TODOS) return 'too_many';
+    else if (isNew && this.sql.exec('SELECT COUNT(*) AS n FROM todos WHERE id <> ? AND done IS NULL', id).one().n >= MAX_TODOS) return 'too_many';
     else {
       if (isNew) this.sql.exec('INSERT OR IGNORE INTO todos (id, text, since) VALUES (?, ?, ?)', id, fields.text, fields.since);
       if ('someday' in fields) fields.someday = Number(fields.someday);
       for (const name of ['text', 'since', 'due', 'someday', 'done']) {
         if (name in fields) this.sql.exec(`UPDATE todos SET ${name} = ? WHERE id = ?`, fields[name], id);
+      }
+      // The last ones that were done stay, a new one takes the place of the oldest.
+      if ('done' in fields) {
+        this.sql.exec('UPDATE todos SET doneAt = ? WHERE id = ?', fields.done && Date.now(), id);
+        this.sql.exec('DELETE FROM todos WHERE done IS NOT NULL AND id NOT IN (SELECT id FROM todos WHERE done IS NOT NULL ORDER BY doneAt DESC, done DESC LIMIT ?)', MAX_DONE);
       }
     }
     return '';

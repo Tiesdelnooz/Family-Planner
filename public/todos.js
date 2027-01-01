@@ -29,16 +29,25 @@ export function dueText(due, now) {
   return ['Diese Woche', 'Spätestens nächste Woche'][weekEnds(now).indexOf(due)] ?? dateText(due);
 }
 
-// What the list shows: the ones with a deadline by date, and the ones for someday by age. A done to-do stays until the end of the day.
+const MAX_DONE = 20; // as many as the server keeps
+export function doneText(done, now) {
+  const ago = now - dayNumber(done);
+  return ago < 1 ? 'Heute erledigt' : ago < 2 ? 'Gestern erledigt' : `Am ${dateText(done)} erledigt`;
+}
+
+// What the list shows: the ones with a deadline by date, the ones for someday by age, and the last ones that were done.
+// Those in justDone keep their place.
 // To-dos from before every one needed a deadline come after the ones that have it.
-export function arrangeTodos(todos, now) {
-  const all = todos.filter((t) => !t.done || dayNumber(t.done) >= now).map((todo) => {
+export function arrangeTodos(todos, now, justDone = new Set()) {
+  const isDone = (t) => t.done && !justDone.has(t.id);
+  const all = todos.filter((t) => !isDone(t)).map((todo) => {
     const left = todo.due ? dayNumber(todo.due) - now : Infinity;
     return { todo, age: Math.max(0, now - dayNumber(todo.since)), left, late: left < 0, near: left === 0 || left === 1 };
   });
   const isSoon = (t) => !t.todo.someday || t.todo.due;
   return {
     soon: all.filter(isSoon).sort((a, b) => (a.left === b.left ? b.age - a.age : a.left - b.left)),
-    someday: all.filter((t) => !isSoon(t)).sort((a, b) => b.age - a.age)
+    someday: all.filter((t) => !isSoon(t)).sort((a, b) => b.age - a.age),
+    done: todos.filter(isDone).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)).slice(0, MAX_DONE).map((todo) => ({ todo }))
   };
 }

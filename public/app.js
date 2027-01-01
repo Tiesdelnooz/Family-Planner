@@ -2,7 +2,7 @@ import ICAL from './vendor/ical.js';
 import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
-import { ageText, arrangeTodos, dateText, dueText, weekEnds } from './todos.js';
+import { ageText, arrangeTodos, dateText, doneText, dueText, weekEnds } from './todos.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
@@ -696,15 +696,26 @@ function setDinner(name) {
 
 // The to-dos that the family shares. Only a deadline gives one a colour: soon or passed.
 let removedTodo = null; // just deleted, and can still come back
+const justDone = new Set(); // these stay in their place for a moment, in case the tap was a mistake
+let doneShown = 0; // how many of the done ones are in view
 function changeTodo(todo, change) {
-  todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change } : t));
+  const doneAt = 'done' in change ? { doneAt: change.done && Date.now() } : {};
+  todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change, ...doneAt } : t));
   render();
   save('todo/' + todo.id, change);
+}
+function tickTodo(todo) {
+  if (todo.done) justDone.delete(todo.id);
+  else {
+    justDone.add(todo.id);
+    setTimeout(() => { justDone.delete(todo.id); listTodos(); }, 5000);
+  }
+  changeTodo(todo, { done: todo.done ? null : dayKey(today()) });
 }
 function addTodo(todo) {
   todos = [...todos, todo];
   render();
-  const { id, ...fields } = todo;
+  const { id, doneAt, ...fields } = todo;
   save('todo/' + id, { ...fields, isNew: true });
 }
 function removeTodo(todo) {
@@ -721,21 +732,33 @@ function undoRemoveTodo() {
   addTodo(todo);
 }
 function listTodos() {
-  const now = today(), day = dayKey(now);
+  const now = today();
   const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
-  const { soon, someday } = arrangeTodos(shown, now);
+  const { soon, someday, done } = arrangeTodos(shown, now, justDone);
   const row = ({ todo, age, near, late }) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
-    const meta = todo.done ? 'erledigt' : todo.due ? dueText(todo.due, now) : todo.someday ? ageText(age) : 'noch ohne Datum';
+    const meta = todo.done ? doneText(todo.done, now) : todo.due ? dueText(todo.due, now) : todo.someday ? ageText(age) : 'noch ohne Datum';
     return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' ') },
-      el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => changeTodo(todo, { done: todo.done ? null : day }) },
+      el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => tickTodo(todo) },
         el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
       el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })));
   };
   $('todos').replaceChildren(...(soon.length ? soon.map(row) : [el('p', { text: 'Nichts zu tun' })]),
-    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map(row)] : []));
+    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map(row)] : []),
+    ...(done.length ? doneShown ? [
+      el('div', { class: 'done-head' }, el('h2', { text: 'Erledigt' }), el('button', { class: 'plain', text: 'Ausblenden', onclick: () => showDone(0) })),
+      ...done.slice(0, doneShown).map(row),
+      ...(done.length > doneShown ? [el('button', { class: 'plain', text: `Alle ${done.length} anzeigen`, onclick: () => showDone(Infinity) })] : [])
+    ] : [el('button', { class: 'plain', text: `Letzte ${done.length > 1 ? Math.min(done.length, FEW_DONE) + ' ' : ''}erledigte anzeigen`, onclick: () => showDone(FEW_DONE) })] : []));
+}
+const FEW_DONE = 5;
+function showDone(count) {
+  const opens = !doneShown && count;
+  doneShown = count;
+  listTodos();
+  if (opens) $('todos').lastChild.scrollIntoView({ block: 'nearest' });
 }
 let openedTodo = null; // null for a new one
 function openTodo(todo) {

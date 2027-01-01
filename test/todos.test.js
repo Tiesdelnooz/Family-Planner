@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dayNumber } from '../public/calendar.js';
-import { ageText, arrangeTodos, dueText, weekEnds } from '../public/todos.js';
+import { ageText, arrangeTodos, doneText, dueText, weekEnds } from '../public/todos.js';
 import { readTodo } from '../src/config.js';
 
 const now = dayNumber('2027-01-01');
@@ -37,9 +37,14 @@ test('a week ends on Sunday', () => {
   assert.deepEqual(weekEnds(dayNumber('2027-01-04')), ['2027-01-10', '2027-01-17']);
 });
 
-test('done to-dos stay until the end of the day', () => {
-  const { soon } = arrangeTodos([todo('today', '2026-12-30', { done: '2027-01-01' }), todo('before', '2026-12-30', { done: '2026-12-31' })], now);
-  assert.deepEqual(names(soon), ['today']);
+test('done to-dos are apart, the last one first', () => {
+  const list = [todo('first', '2026-12-30', { done: '2026-12-31', doneAt: 1 }), todo('open', '2026-12-30'), todo('last', '2026-12-30', { done: '2027-01-01', doneAt: 3 }), todo('second', '2026-12-30', { done: '2027-01-01', doneAt: 2 })];
+  const { soon, done } = arrangeTodos(list, now);
+  assert.deepEqual([names(soon), names(done)], [['open'], ['last', 'second', 'first']]);
+  const justNow = arrangeTodos(list, now, new Set(['last']));
+  assert.deepEqual([names(justNow.soon), names(justNow.done)], [['open', 'last'], ['second', 'first']]);
+  assert.equal(arrangeTodos(Array.from({ length: 21 }, (_, i) => todo('t' + i, '2026-12-30', { done: '2027-01-01', doneAt: i })), now).done.at(-1).todo.text, 't1');
+  assert.deepEqual(['2027-01-01', '2026-12-31', '2026-12-30'].map((d) => doneText(d, now)), ['Heute erledigt', 'Gestern erledigt', 'Am Mi, 30.\u00a0Dez erledigt']);
 });
 
 test('the server only takes complete and valid to-dos', () => {
