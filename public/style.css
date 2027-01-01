@@ -124,13 +124,25 @@ html:not(.zoomed) :is(.swipe, .swipe *) { touch-action: pan-y pinch-zoom; }
 .past .event { background: none; }
 .event > span { display: flex; justify-content: space-between; align-items: center; min-height: 1.6rem; gap: .2rem; }
 .event svg { width: 1.75rem; height: 1.75rem; margin-left: auto; stroke-width: 1.6; }
-.event span > svg:first-child { margin-left: 0; }
 .event b { font-weight: 800; white-space: nowrap; }
 .all-day { font-size: .76rem; }
 .now .all-day { font-size: 1.1rem; }
 .event div { width: 100%; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .now .event { padding: .7rem .75rem; font-size: 1.25rem; }
 .now .event > span { gap: .6rem; }
+.event.birthday { align-items: center; text-align: center; background: #fff; box-shadow: inset 0 0 0 2px #fcc2d1; }
+.past .event.birthday { background: none; box-shadow: none; }
+.event .cake { width: 3.6rem; height: 2.7rem; margin: 0 auto; stroke-width: 1.5; }
+.now .event .cake { width: 5rem; height: 3.75rem; }
+.past .cake { opacity: .55; }
+.birthday div { display: block; overflow: visible; }
+.birthday b { display: block; line-height: 1.15; white-space: normal; overflow-wrap: break-word; }
+/* A garland hangs over a day with a birthday. A wider day gets more of them next to each other. */
+.day:has(.birthday) { position: relative; }
+.day:has(.birthday)::before { content: ''; position: absolute; inset: 0 0 auto; height: 2rem; border-radius: 1.1rem 1.1rem 0 0; background: url(garland.svg) 0 0 / 8.5rem 2rem round; pointer-events: none; }
+.day.now:has(.birthday)::before { background-image: url(garland-wide.svg); background-size: 14rem 2rem; }
+.day.past::before { opacity: .5; }
+.week:has(.birthday) h3 { height: 5.8rem; padding-top: 1.5rem; }
 .event.dim { opacity: .25; }
 .dinner { flex: none; min-height: 5.2rem; border-top: 1px solid #d5dbe1; padding: .6rem .125rem 0; display: flex; flex-direction: column; gap: .35rem; }
 .dinner span { display: flex; align-items: center; gap: .4rem; }
@@ -282,6 +294,8 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .day:nth-child(6) { margin: .4rem 0 0; }
   .day h3, .dinner { grid-row: 1 / 3; }
   .day h3 { grid-column: 1; height: 4.4rem; }
+  .week:has(.birthday) h3 { height: 4.4rem; padding-top: 0; }
+  .day:has(.birthday) { padding-top: 2.2rem; }
   .now .short { display: block; }
   .now .full, .now i { display: none; }
   .who, .events { grid-column: 2; }

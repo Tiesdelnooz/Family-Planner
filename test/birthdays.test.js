@@ -106,6 +106,8 @@ test('the planner shows the copies with the age', () => {
     '2028-01-02 Kim Test hat Geburtstag', '2028-02-29 Leap Test wird 28', '2028-05-03 Alex Test wird 41'
   ]);
   assert.equal(list[0].person, 4);
+  const alex = list.find((e) => e.date === '2027-05-03');
+  assert.deepEqual([alex.name, alex.turns], ['Alex Test', 'wird 40']);
   assert.equal(birthday({ date: '2027-01-02', title: 'Party at Kim' }, 4).title, 'Party at Kim'); // typed by hand
 });
 test('only a calendar with the name for birthdays is one', () => {
