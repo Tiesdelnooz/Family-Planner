@@ -34,7 +34,7 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 
 ## Good to know
 
-- The screen stays on while the planner is open and in view. On an iPad or iPhone this needs iOS 18.4 or later when the planner is opened from the Home Screen. Low power mode can still turn the screen off.
+- The screen stays on while the planner is open and in view. On an iPad or iPhone this needs iOS 18.4 or later when the planner is opened from the Home Screen. An iPad also needs one touch anywhere each time the planner is opened, and a planner opened from the Home Screen says so after 20 seconds. Low power mode can still turn the screen off.
 - The planner checks Google every minute while it is in view. Google can take longer to put a new event in the secret address.
 - The time below the notes is when all calendars last loaded. It stays at the old time, with the date once that is no longer today, when Google or the internet cannot be reached. Tap it to refresh right away.
 - The button left of that time shows the planner in full screen, without the browser's bars. Esc or the same button ends it. An iPad shows its own close button on top, and writing ends full screen there. For an iPad or iPhone it is better to add the planner to the Home Screen in Safari (*Share*, *Add to Home Screen*) and open it from there: that has no browser bars, so the button is hidden. Safari on an iPhone has no full screen for web pages, so the button is hidden there too.

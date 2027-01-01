@@ -19,6 +19,7 @@ let failed = [];          // people whose calendar did not load
 let offline = false;
 let refreshed = null;     // when all calendars last loaded
 let unsaved = false;
+let needsTap = false;     // the device wants a tap before it keeps the screen on
 let selected = null;      // day number shown
 let only = null;          // person picked at the top
 let editing = null;       // day whose dinner is open
@@ -104,6 +105,17 @@ function show(id) {
 function isFamily(e) { return isEveryone(config.people[e.person]?.name || ''); }
 const eventsOn = (n) => events[dayKey(n)] || [];
 
+function showStatus() {
+  const messages = [];
+  if (offline) messages.push('Keine Verbindung. Du siehst den zuletzt geladenen Plan.');
+  else if (!config.people.some((p) => p.calendar)) messages.push('Noch kein Kalender verbunden. Tippe oben rechts auf die Einstellungen.');
+  else if (failed.length) messages.push(`Kalender von ${failed.join(' und ')} konnte nicht geladen werden. Neuer Versuch in Kürze.`);
+  if (unsaved) messages.push('Deine letzte Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.');
+  if (needsTap) messages.push('Einmal tippen, damit der Bildschirm an bleibt.');
+  $('status').hidden = !messages.length;
+  $('status').textContent = messages.join(' ');
+}
+
 function render() {
   const now = today(), monday = selected - weekday(selected), sunday = monday + 6;
   const thursday = monday + 3;
@@ -117,13 +129,7 @@ function render() {
     onclick: () => { only = only === i ? null : i; render(); }
   }, initials(i), p.name)));
 
-  const messages = [];
-  if (offline) messages.push('Keine Verbindung. Du siehst den zuletzt geladenen Plan.');
-  else if (!config.people.some((p) => p.calendar)) messages.push('Noch kein Kalender verbunden. Tippe oben rechts auf die Einstellungen.');
-  else if (failed.length) messages.push(`Kalender von ${failed.join(' und ')} konnte nicht geladen werden. Neuer Versuch in Kürze.`);
-  if (unsaved) messages.push('Deine letzte Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.');
-  $('status').hidden = !messages.length;
-  $('status').textContent = messages.join(' ');
+  showStatus();
 
   // Today is wider than the other days.
   $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
@@ -710,18 +716,29 @@ for (const dialog of document.querySelectorAll('dialog')) {
   });
 }
 
-// Keeps the screen on while the planner is in view. The device can refuse or end this, for example
-// to save power or until the first tap, so it is asked again every minute and on every tap.
-let awake = null, asking = false;
+// Keeps the screen on while the planner is in view. iPads only allow this during a touch, once each time
+// the planner is opened, and the device can also end it. So every touch asks again when it is off.
+let awake = null;
+const isAwake = () => Boolean(awake && !awake.released);
+const fromHomeScreen = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
 async function stayAwake() {
-  if (!navigator.wakeLock || asking || document.hidden || (awake && !awake.released)) return;
-  asking = true;
-  try { awake = await navigator.wakeLock.request('screen'); } catch { /* asked again later */ }
-  asking = false;
+  if (!navigator.wakeLock || document.hidden || isAwake()) return;
+  try {
+    awake = await navigator.wakeLock.request('screen');
+    // Later, so that nothing moves under the finger before its tap has landed.
+    if (needsTap) { needsTap = false; setTimeout(showStatus, 500); }
+  } catch { /* asked again later */ }
 }
 stayAwake();
 setInterval(stayAwake, 60_000);
-document.addEventListener('click', stayAwake);
+// Not only a click: iPads send none for a tap beside the buttons. A touch counts when the finger lifts.
+for (const kind of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(kind, stayAwake, { capture: true, passive: true });
+// A planner on a wall is opened and left alone, so say when it still needs that touch.
+setInterval(() => {
+  if (!fromHomeScreen || !navigator.wakeLock || document.hidden || needsTap === !isAwake()) return;
+  needsTap = !isAwake();
+  showStatus();
+}, 20_000);
 
 // Full screen hides the browser's bars. iPhones don't offer it to web pages, and a planner opened from
 // the Home Screen has no bars, so there is no button there. Older iPads only know the webkit names.
