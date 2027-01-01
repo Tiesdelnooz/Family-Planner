@@ -398,10 +398,47 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   #people { gap: .25rem; }
   #people button { padding: 0 .4rem 0 .2rem; gap: .2rem; font-size: .85rem; }
   #people .initials { width: 1.35rem; height: 1.35rem; font-size: .75rem; }
+  /* All white. Thin lines keep the days apart, and only today has a frame. */
+  body { background: #fff; }
+  header nav { width: calc(100% - 5.25rem); margin-left: -.75rem; }
+  header h1 { font-size: 1.3rem; }
+  #people button, #current-week { background: none; }
+  #status { background: #f1f3f6; }
+  .week { gap: 0; }
+  .day { grid-template-columns: 3.6rem minmax(0, 1fr) 6.4rem; row-gap: .25rem; padding: .6rem .5rem; border-radius: 0; }
+  .day.past { background: none; }
+  .day + .day { margin: 0; border-top: 1px solid #e3e7eb; }
+  .day.now { border-color: transparent; border-radius: 1.1rem; box-shadow: none; }
+  .day.now + .day { border-color: transparent; }
+  .day h3, .week:has(.birthday) h3 { height: 3.6rem; align-items: flex-start; }
+  .day h3 b { font-size: 1.75rem; }
+  .who, .now .who { height: 3.6rem; justify-content: flex-start; }
+  .who.empty, .now .who.empty { background: none; padding: 0; font-weight: 400; }
+  .who:is([data-count="1"], [data-count="2"]), .now .who:is([data-count="1"], [data-count="2"]) { --s: 3.5rem; }
+  .who[data-count="3"], .now .who[data-count="3"] { --s: 3.1rem; }
+  .past .who .face { box-shadow: 0 0 0 2px #fff; }
+  .dinner { min-height: 3.6rem; padding: .2rem 0 0; border: 0; }
+  .dinner .empty { font-weight: 400; color: #55616c; }
+  /* One line per event: time, title, picture, person. */
+  .events { gap: 0; }
+  .event:not(.birthday), .now .event:not(.birthday) { min-height: 44px; padding: .35rem 0; border-radius: .5rem; background: none; flex-direction: row; align-items: center; gap: .6rem; }
+  .event:not(.birthday) > span { display: contents; }
+  .event:not(.birthday) b { flex: none; width: 3.6rem; }
+  .now .all-day { font-size: .76rem; }
+  .event:not(.birthday) div { flex: 1; width: auto; }
+  .event svg { order: 1; width: 1.5rem; height: 1.5rem; margin: 0; }
+  .event .initials { order: 2; }
+  aside .card.swipe { padding: 1rem .5rem 0; border-top: 1px solid #e3e7eb; border-radius: 0; }
+  /* The time of the last refresh is at the top right of both tabs. */
+  #planner, .on-todos aside { position: relative; }
+  .tools { position: absolute; top: 1rem; right: .5rem; margin: 0; }
+  .on-todos .tools { top: .45rem; right: .2rem; }
+  #refresh, #fullscreen:not([hidden]) + #refresh { padding: 0 .5rem; gap: .35rem; font-size: .9rem; }
+  #fullscreen, #fullscreen:not([hidden]) + #refresh::before { display: none; }
   /* A phone shows the week or the to-dos. The bar has the colour of the page, which also fills the space below it. */
   html { --bar: calc(3.75rem + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(var(--bar) + 1rem); }
   #planner { min-height: 100dvh; padding-bottom: calc(var(--bar) + 1rem); }
-  #tabs { position: fixed; z-index: 4; inset: auto 0 0; height: var(--bar); padding-bottom: env(safe-area-inset-bottom); display: flex; align-items: stretch; background: #f4f6f8; border-top: 1px solid #d5dbe1; }
+  #tabs { position: fixed; z-index: 4; inset: auto 0 0; height: var(--bar); padding-bottom: env(safe-area-inset-bottom); display: flex; align-items: stretch; background: #fff; border-top: 1px solid #d5dbe1; }
   #tabs button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; font-size: .85rem; font-weight: 600; color: #55616c; }
   #tabs button:focus-visible { outline-offset: -3px; }
   #tabs [aria-current=page] { color: #1d4ed8; font-weight: 800; }
