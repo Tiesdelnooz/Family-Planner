@@ -180,6 +180,10 @@ function whoTile(n, day) {
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 
 const CROSS = 'M6 6l12 12M18 6L6 18';
+const BACK = 'M14.500 5l-7 7 7 7';
+const PLUS = 'M12 5v14M5 12h14';
+const PENCIL = 'M4 20l1-4.500L16.500 4 20 7.500 8.500 19zM14 6.500l3.500 3.500';
+const CAMERA = 'M4 8h3.500L9 5.500h6L16.500 8H20v11H4zM15.500 13a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0';
 const CHECK = 'M5 12.500l4.500 4.500L19 7.500';
 const POT = 'M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M9 6V4M12 6V3M15 6V4';
 // The first letter in the person's colour, or two when someone else starts with the same one.
@@ -307,66 +311,116 @@ function openDetail(e, n) {
   $('detail-when').textContent = `${long(n)}, ${e.time ? e.time + (e.end ? ' bis ' + e.end : '') + ' Uhr' : 'ganztags'}`;
   $('detail-where').textContent = e.location;
   $('detail-who').textContent = config.people[e.person]?.name || '';
-  $('detail').showModal();
+  openWindow($('detail'));
 }
+// Without this, the browser highlights the button that closes the window.
+function openWindow(dialog, active = dialog) {
+  dialog.tabIndex = -1;
+  dialog.showModal();
+  active.focus();
+}
+// The window for who is there on a day. It also changes the people and the normal week.
+const MAX_WHO = 6, MAX_PER_DAY = 4;
+let whoDay;
+const isFull = () => peopleOn(whoDay).length >= MAX_PER_DAY;
 function openWho(n) {
-  const day = dayKey(n);
-  $('who-title').textContent = `Wer ist am ${DAYS[weekday(n)]} da?`;
+  whoDay = n;
+  showWho('list');
+  openWindow($('who'));
+}
+function showWho(view) {
+  const day = long(whoDay);
+  $('who-back').hidden = view === 'list';
+  $('who-back').onclick = () => showWho(view === 'edit' || (view === 'person' && !changing) ? 'list' : 'edit');
+  $('who-title').textContent = { list: 'Wer ist da?', edit: 'Personen bearbeiten', normal: 'Normale Woche', person: changing ? `${changing.name} ändern` : 'Neue Person' }[view];
+  $('who-line').textContent = {
+    list: day, edit: 'Gilt für alle Tage', normal: `Gilt ab morgen, höchstens ${MAX_PER_DAY} pro Tag`, person: changing ? 'Gilt für alle Tage' : `Ist am ${day} da`
+  }[view];
+  $('person').hidden = view !== 'person';
+  $('normal').hidden = view !== 'normal';
+  $('who-list').hidden = $('who-foot').hidden = view === 'person' || view === 'normal';
+  $('edit-who').hidden = view !== 'list';
+  $('open-normal').hidden = view !== 'edit';
+  if (view === 'list') listWho();
+  if (view === 'edit') {
+    $('is-normal').hidden = $('follow-normal').hidden = true;
+    $('who-list').replaceChildren(...who.map((w) => el('button', { class: 'person', colour: whoColour(w), 'aria-label': `${w.name} ändern`, onclick: () => editPerson(w) },
+      faceOf(w), el('b', { text: w.name }), icon(PENCIL))), ...newPerson());
+    if (isFull() && who.length < MAX_WHO) $('who-line').textContent += `. Am ${DAYS[weekday(whoDay)]} sind schon ${MAX_PER_DAY} da`;
+  }
+  $('who').focus();
+}
+// Someone new is there on this day at once, so there has to be room for them.
+function newPerson() {
+  if (who.length >= MAX_WHO) return [];
+  const button = el('button', { id: 'add-person', class: 'person', onclick: () => editPerson(null) }, el('span', {}, icon(PLUS)), el('b', { text: 'Neue Person' }));
+  button.disabled = isFull();
+  return [button];
+}
+function listWho() {
+  const day = dayKey(whoDay);
+  const update = () => {
+    const full = isFull();
+    for (const w of who) $('who-' + w.id).disabled = full && !$('who-' + w.id).checked;
+    if ($('add-person')) $('add-person').disabled = full;
+    $('who-line').textContent = long(whoDay) + (full ? `, höchstens ${MAX_PER_DAY} pro Tag` : '');
+    $('follow-normal').hidden = !days[day];
+    $('is-normal').hidden = Boolean(days[day]);
+  };
   $('who-list').replaceChildren(...who.map((w) => {
     const box = el('input', { type: 'checkbox', id: 'who-' + w.id });
-    box.checked = thereOn(n).includes(w.id);
+    box.checked = thereOn(whoDay).includes(w.id);
     box.addEventListener('change', () => {
       const there = who.map((x) => x.id).filter((id) => $('who-' + id)?.checked);
       days[day] = there;
-      $('follow-normal').hidden = false;
+      update();
       render();
       save('day/' + day, { who: there });
     });
-    return el('label', { colour: whoColour(w) }, faceOf(w), el('b', { text: w.name }), box);
-  }));
-  $('follow-normal').hidden = !days[day];
+    return el('label', { class: 'person', colour: whoColour(w) }, faceOf(w), el('b', { text: w.name }), box, icon(CHECK));
+  }), ...newPerson());
+  update();
   $('follow-normal').onclick = () => {
     delete days[day];
     $('who').close();
     render();
     save('day/' + day, { who: null });
   };
-  $('who').showModal();
 }
 
-// The settings menu: a list, with one form for a name tag and one for a person on the day tiles.
+// The settings menu: a list of name tags, with a form for one of them.
 let changing = null; // the tag or person in the open form, or null for a new one
 let photo;           // undefined: unchanged, '': removed, or the picture being placed
 function listSettings() {
   $('settings-list').hidden = false;
-  $('profile').hidden = $('person').hidden = $('normal').hidden = true;
+  $('profile').hidden = true;
   $('profile-link').value = '';
   $('profiles').replaceChildren(...config.people.map((p, i) => el('button', { colour: colour(i), onclick: () => editProfile(p) },
     el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' }))));
-  $('persons').replaceChildren(...who.map((w) => el('button', { colour: whoColour(w), onclick: () => editPerson(w) }, faceOf(w), el('b', { text: w.name }))));
 }
 let draft; // the normal week being changed
 function openNormal() {
-  draft = normals.at(-1).week;
+  draft = normals.at(-1).week.map((list) => list.filter((id) => who.some((w) => w.id === id)));
   $('normal-error').textContent = '';
-  $('settings-list').hidden = true;
-  $('normal').hidden = false;
-  $('normal-week').replaceChildren(...DAYS.map((day, i) => el('div', {}, el('b', { text: day.slice(0, 2) }), ...who.map((w) => {
-    const button = el('button', {
-      type: 'button', colour: whoColour(w), 'aria-label': `${w.name} am ${day}`, 'aria-pressed': String(draft[i].includes(w.id)), onclick: () => {
-        const on = !draft[i].includes(w.id);
-        draft = draft.map((list, j) => (j !== i ? list : on ? [...list, w.id] : list.filter((id) => id !== w.id)));
-        button.setAttribute('aria-pressed', String(on));
+  showWho('normal');
+  $('normal-week').replaceChildren(...DAYS.map((day, i) => {
+    const buttons = who.map((w) => el('button', {
+      type: 'button', colour: whoColour(w), 'aria-label': `${w.name} am ${day}`, onclick: () => {
+        draft[i] = draft[i].includes(w.id) ? draft[i].filter((id) => id !== w.id) : [...draft[i], w.id];
+        update();
       }
-    }, faceOf(w));
-    return button;
-  }))));
+    }, faceOf(w)));
+    const update = () => who.forEach((w, k) => {
+      const on = draft[i].includes(w.id);
+      buttons[k].setAttribute('aria-pressed', String(on));
+      buttons[k].disabled = !on && draft[i].length >= MAX_PER_DAY;
+    });
+    update();
+    return el('div', {}, el('b', { text: day.slice(0, 2) }), ...buttons);
+  }));
 }
-function openForm(kind, item, title) {
+function openForm(kind, item) {
   changing = item;
-  $('settings-list').hidden = true;
-  $(kind).hidden = false;
-  $(kind + '-title').textContent = item ? `${item.name} ändern` : title;
   $(kind + '-name').value = item?.name ?? '';
   $(kind + '-error').textContent = '';
   const remove = $('remove-' + kind);
@@ -375,21 +429,31 @@ function openForm(kind, item, title) {
   remove.textContent = 'Entfernen';
 }
 function editProfile(p) {
-  openForm('profile', p, 'Neuer Name');
+  openForm('profile', p);
+  $('settings-list').hidden = true;
+  $('profile').hidden = false;
+  $('profile-title').textContent = p ? `${p.name} ändern` : 'Neuer Name';
   $('profile-link').value = '';
   $('profile-link-label').textContent = p?.calendar ? 'Neuer geheimer Kalenderlink (leer lassen, um den jetzigen zu behalten)' : 'Geheimer Kalenderlink (kann auch leer bleiben)';
 }
 function editPerson(w) {
-  openForm('person', w, 'Neue Person');
-  $('photo').style.setProperty('--c', w ? whoColour(w) : '#eef1f4');
+  openForm('person', w);
+  $('save-person').textContent = w ? 'Speichern' : 'Hinzufügen';
+  $('save-person').disabled = !w;
   photo = undefined;
   showPhoto();
+  showWho('person');
+  if (!w) $('person-name').focus();
 }
 function showPhoto() {
+  const has = Boolean(photo || (photo === undefined && changing?.photo));
   $('photo-canvas').hidden = $('photo-zoom-label').hidden = !photo;
   $('photo-now').hidden = Boolean(photo);
-  $('photo-now').replaceChildren(faceOf({ id: '', name: $('person-name').value, ...changing, ...(photo === '' && { photo: 0 }) }));
-  $('remove-photo').hidden = !(photo || (photo === undefined && changing?.photo));
+  $('photo-now').style.setProperty('--c', changing ? whoColour(changing) : '#f1f3f6');
+  $('photo-now').classList.toggle('none', !changing);
+  $('photo-now').replaceChildren(changing ? faceOf({ ...changing, name: $('person-name').value, ...(photo === '' && { photo: 0 }) }) : icon(CAMERA));
+  $('choose-photo').textContent = has ? 'Anderes Foto' : 'Foto';
+  $('remove-photo').hidden = !has;
   if (photo) drawPhoto();
 }
 // Keeps the round part filled, wherever the photo is moved.
@@ -410,6 +474,7 @@ const SETTINGS_ERRORS = {
   bad_photo: 'Dieses Foto geht nicht. Nimm bitte ein anderes.',
   same_name: 'Diesen Namen gibt es schon.',
   same_link: 'Dieser Link gehört schon zu einem anderen Namen.',
+  day_full: `An einem Tag sind höchstens ${MAX_PER_DAY} Personen da.`,
   too_many: 'Mehr passen nicht. Entferne zuerst jemanden.',
   not_found: 'Diesen Namen gibt es nicht mehr.'
 };
@@ -422,9 +487,10 @@ async function change(kind, method, body) {
     await lastSave; // a day changed just before counts too
     await api(path, method, body);
     await refresh(kind === 'profile');
-    listSettings();
+    if (kind === 'profile') listSettings();
+    else showWho(changing || kind === 'normal' ? 'edit' : 'list');
   } catch (error) {
-    if (gate(error)) $('settings').close();
+    if (gate(error)) { $('settings').close(); $('who').close(); }
     $(kind + '-error').textContent = SETTINGS_ERRORS[error.body?.error] || 'Das hat nicht geklappt. Versuche es noch einmal.';
   } finally {
     for (const b of buttons) b.disabled = false;
@@ -439,9 +505,8 @@ function openDinner(n) {
   $('dishes').classList.remove('deleting');
   $('dishes').style.flexBasis = $('dinner').style.marginTop = '';
   listDishes();
-  $('dinner').showModal();
   // Ready for typing, but not on a touch screen, where that would bring up the keyboard.
-  (matchMedia('(hover: hover) and (pointer: fine)').matches ? $('dish-search') : $('dinner')).focus();
+  openWindow($('dinner'), matchMedia('(hover: hover) and (pointer: fine)').matches ? $('dish-search') : undefined);
   $('dishes').scrollTop = 0;
   // Keeps its place and height while searching and deleting, so nothing jumps.
   $('dinner').style.marginTop = $('dinner').getBoundingClientRect().top + 'px';
@@ -507,12 +572,11 @@ $('login').addEventListener('submit', async (event) => {
       : error.status === 429 ? 'Zu viele Versuche. Warte 15 Minuten.' : 'Der Planer ist nicht erreichbar. Versuche es noch einmal.';
   }
 });
-$('open-settings').addEventListener('click', () => { listSettings(); $('settings').showModal(); });
+$('open-settings').addEventListener('click', () => { listSettings(); openWindow($('settings')); });
 $('add-profile').addEventListener('click', () => editProfile(null));
 $('open-normal').addEventListener('click', openNormal);
 $('normal').addEventListener('submit', (event) => { event.preventDefault(); change('normal', 'PUT', { week: draft }); });
-$('close-normal').addEventListener('click', listSettings);
-$('add-person').addEventListener('click', () => editPerson(null));
+$('edit-who').addEventListener('click', () => showWho('edit'));
 $('profile').addEventListener('submit', (event) => {
   event.preventDefault();
   change('profile', changing ? 'PUT' : 'POST', { name: $('profile-name').value, url: $('profile-link').value });
@@ -520,19 +584,23 @@ $('profile').addEventListener('submit', (event) => {
 $('person').addEventListener('submit', (event) => {
   event.preventDefault();
   change('person', changing ? 'PUT' : 'POST', {
-    name: $('person-name').value, photo: photo ? $('photo-canvas').toDataURL('image/jpeg', .85).split(',')[1] : photo
+    name: $('person-name').value, photo: photo ? $('photo-canvas').toDataURL('image/jpeg', .85).split(',')[1] : photo,
+    ...(!changing && { day: dayKey(whoDay) })
   });
 });
+$('cancel-profile').addEventListener('click', listSettings);
 for (const kind of ['profile', 'person']) {
-  $('cancel-' + kind).addEventListener('click', listSettings);
   $('remove-' + kind).addEventListener('click', () => {
     const button = $('remove-' + kind);
     if (button.className === 'danger sure') change(kind, 'DELETE');
     else { button.className = 'danger sure'; button.textContent = 'Wirklich entfernen?'; }
   });
 }
-$('person-name').addEventListener('input', () => { if (!photo) showPhoto(); });
-$('choose-photo').addEventListener('click', () => $('photo-file').click());
+$('person-name').addEventListener('input', () => {
+  $('save-person').disabled = !$('person-name').value.trim();
+  if (!photo) showPhoto();
+});
+for (const id of ['choose-photo', 'photo-now']) $(id).addEventListener('click', () => $('photo-file').click());
 $('photo-file').addEventListener('change', async () => {
   const [file] = $('photo-file').files, open = changing;
   $('photo-file').value = '';
@@ -563,7 +631,7 @@ $('photo-canvas').addEventListener('pointermove', (event) => {
   held = [event.clientX, event.clientY];
   drawPhoto();
 });
-for (const button of document.querySelectorAll('.round')) button.append(icon(CROSS));
+for (const button of document.querySelectorAll('.round')) button.append(icon(button.id === 'who-back' ? BACK : CROSS));
 $('dish-search').addEventListener('input', () => { $('dishes').scrollTop = 0; listDishes(); });
 $('find').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -592,8 +660,10 @@ $('dishes').addEventListener('contextmenu', (event) => { if (heldDish) event.pre
 // Keeps the window above the keyboard of a phone.
 const aboveKeyboard = () => {
   const { height, offsetTop } = window.visualViewport;
-  $('dinner').style.setProperty('--visible', height + 'px');
-  $('dinner').style.setProperty('--keyboard', Math.max(0, innerHeight - height - offsetTop) + 'px');
+  for (const id of ['dinner', 'who']) {
+    $(id).style.setProperty('--visible', height + 'px');
+    $(id).style.setProperty('--keyboard', Math.max(0, innerHeight - height - offsetTop) + 'px');
+  }
 };
 for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, aboveKeyboard);
 $('clear-dinner').addEventListener('click', () => setDinner(''));
@@ -609,7 +679,7 @@ $('prev-month').addEventListener('click', () => shiftMonth(-1));
 $('next-month').addEventListener('click', () => shiftMonth(1));
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', (event) => {
-    if ((event.target === dialog && dialog.id !== 'settings') || event.target.closest('[data-close]')) dialog.close();
+    if ((event.target === dialog && !dialog.querySelector('form:not([hidden], #find)')) || event.target.closest('[data-close]')) dialog.close();
   });
 }
 

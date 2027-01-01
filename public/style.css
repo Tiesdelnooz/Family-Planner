@@ -119,14 +119,16 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 dialog { border: 0; border-radius: 1rem; padding: 1.5rem; color: inherit; background: #fff; width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); }
 dialog:focus { outline: 0; }
 dialog::backdrop { background: rgb(23 33 43 / .45); }
-dialog[open] { display: grid; gap: 1.1rem; }
-/* Dinner: three gaps only. 2rem at the edge, 1.5rem between groups, .75rem between dishes. */
-#dinner { width: min(40rem, calc(100vw - 2rem)); border-radius: 1.5rem; padding: 2rem; --row: 3.75rem; }
-#dinner[open] { display: flex; flex-direction: column; gap: 1.5rem; overflow: hidden; }
-#dinner > * { flex: none; }
+/* Not a grid: Safari stretches its rows over the whole height of the screen. */
+dialog[open] { display: flex; flex-direction: column; gap: 1.1rem; }
+dialog > * { flex: none; }
+/* Three gaps only: 2rem at the edge, 1.5rem between groups, .75rem between dishes or people. */
+.sheet { width: min(40rem, calc(100vw - 2rem)); border-radius: 1.5rem; padding: 2rem; --row: 3.75rem; inset-block: 0 var(--keyboard, 0); max-height: calc(var(--visible, 100dvh) - 2rem); }
+.sheet[open] { gap: 1.5rem; }
+#dinner { overflow: hidden; }
 .top { display: flex; justify-content: space-between; gap: 1rem; }
-#dinner h2 { font-size: 1.65rem; line-height: 2rem; font-weight: 800; letter-spacing: -.01em; }
-#dinner-day { margin-top: .25rem; font-size: 1.06rem; color: #55616c; }
+.sheet h2 { font-size: 1.65rem; line-height: 2rem; font-weight: 800; letter-spacing: -.01em; }
+.sheet .top p { margin-top: .25rem; font-size: 1.06rem; color: #55616c; }
 dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); padding: 0; border-radius: 50%; background: #f1f3f6; display: grid; place-items: center; }
 .round svg { width: 1.4rem; height: 1.4rem; stroke-width: 2.2; }
 #dish-search { display: block; width: 100%; height: var(--row); padding: 0 1.25rem 0 3.1rem; border: 1.5px solid #758391; border-radius: .9rem; appearance: none; background: #fff; }
@@ -148,47 +150,85 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 .dish .delete::before { content: ''; position: absolute; inset: -.6rem -.3rem -.6rem -.3rem; }
 .dish .delete:focus-visible, .deleting .delete { opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .dish:hover .delete { opacity: 1; pointer-events: auto; } .dish .delete:hover { background: #b42318; color: #fff; } }
-.dinner-foot { margin: -.6rem -.75rem -.75rem 0; display: flex; align-items: center; gap: .5rem; min-height: max(44px, 2.75rem); font-size: 1rem; }
-@media (hover: hover) { .dinner-foot:not(:has(button:not([hidden]))) { display: none; } }
+.foot { margin: -.6rem -.75rem -.75rem 0; display: flex; align-items: center; gap: .5rem; min-height: max(44px, 2.75rem); font-size: 1rem; }
+@media (hover: hover) { .foot:not(:has(button:not([hidden]))) { display: none; } }
 #dish-status { flex: 1; color: #44505c; line-height: 1.35; }
 .plain { min-height: max(44px, 2.75rem); padding: 0 .75rem; border-radius: .75rem; font-weight: 600; color: #44505c; white-space: nowrap; }
 #undo-dish { color: #1d4ed8; }
 @media (hover: none) { #dish-status:empty::before { content: 'Zum Löschen gedrückt halten'; color: #55616c; } }
 @media (max-width: 600px) {
-  #dinner { width: 100vw; max-width: 100vw; margin: auto 0 var(--keyboard, 0) !important; max-height: calc(var(--visible, 100dvh) - 1rem); border-radius: 1.5rem 1.5rem 0 0; padding: 1.5rem 1.5rem max(1.25rem, env(safe-area-inset-bottom)); --row: 3.25rem; }
+  .sheet { inset-block: 0; width: 100vw; max-width: 100vw; margin: auto 0 var(--keyboard, 0) !important; max-height: calc(var(--visible, 100dvh) - 1rem); border-radius: 1.5rem 1.5rem 0 0; padding: 1.5rem 1.5rem max(1.25rem, env(safe-area-inset-bottom)); --row: 3.25rem; }
   #dinner #dishes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dish > :first-child { padding: 0 .85rem; font-size: 1rem; }
   .dish .delete { right: .2rem; width: 2rem; height: 2rem; }
 }
-#who-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
-#who-list label { display: flex; align-items: center; gap: .75rem; padding: .75rem; border-radius: 1rem; background: var(--c); font-size: 1.25rem; cursor: pointer; }
-#who-list .face { width: 4rem; height: 4rem; }
-#who-list input { flex: none; width: 1.9rem; height: 1.9rem; margin: 0 0 0 auto; accent-color: #1d4ed8; }
+/* Whoever is there gets their own colour, as on the day itself. */
+#who .top div { flex: 1; min-width: 0; }
+#who h2 { overflow-wrap: break-word; }
+#who-line { text-wrap: balance; }
+#who-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.person { position: relative; display: flex; align-items: center; gap: .85rem; min-height: 5rem; padding: .6rem 1.1rem .6rem .75rem; border-radius: .9rem; background: #f1f3f6; font-size: 1.15rem; text-align: left; cursor: pointer; }
+.person:has(:checked), button.person { background: var(--c); }
+.person .face, .person span { flex: none; width: 3.75rem; height: 3.75rem; }
+.person b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
+.person > svg:last-child { flex: none; width: 1.4rem; height: 1.4rem; }
+.person input { flex: none; width: 1.75rem; height: 1.75rem; margin: 0; padding: 0; appearance: none; border: 2px solid #758391; border-radius: 50%; background: #fff; cursor: inherit; }
+.person :checked { border-color: #1d4ed8; background: #1d4ed8; }
+.person input + svg:last-child { position: absolute; right: 1.4rem; width: 1.15rem; height: 1.15rem; stroke-width: 3.2; color: #fff; pointer-events: none; }
+.person input:not(:checked) + svg { display: none; }
+#add-person { background: #fff; color: #1d4ed8; outline: 1.5px dashed #758391; outline-offset: -1.5px; }
+#add-person:focus-visible { outline: 3px solid #1d4ed8; }
+#add-person span { display: grid; place-items: center; border-radius: 50%; background: #e3ecff; }
+#add-person svg { width: 1.5rem; height: 1.5rem; }
+.person:has(:disabled), .person:disabled { opacity: .45; cursor: default; }
+/* Always there, so that the faces don't move under a finger after the first tap. */
+#who-foot { justify-content: space-between; margin-left: -.75rem; }
+#is-normal { padding-right: .75rem; color: #55616c; }
+#person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem; }
+#photo { display: grid; justify-items: center; align-content: start; gap: .25rem; }
+#photo-now, #photo-canvas { width: 7.5rem; height: 7.5rem; border-radius: 50%; }
+#photo-now { display: grid; place-items: center; background: var(--c); }
+#photo-now .face { width: 100%; height: 100%; }
+#photo-now.none { border: 1.5px dashed #758391; color: #1d4ed8; }
+#photo-now.none svg { width: 2rem; height: 2rem; }
+#photo-canvas { cursor: grab; touch-action: none; }
+#choose-photo { color: #1d4ed8; }
+#person-fields { display: grid; align-content: start; gap: .5rem; }
+#person-fields > label:first-child { font-weight: 600; }
+#person-name { width: 100%; height: 3.75rem; padding: 0 1.1rem; border: 1.5px solid #758391; border-radius: .9rem; }
+#photo-zoom-label { margin-top: .25rem; font-size: 1rem; color: #44505c; }
+#photo-zoom { display: block; width: 100%; height: 1.75rem; padding: 0; border: 0; accent-color: #1d4ed8; }
+#remove-photo { justify-self: start; margin-left: -.75rem; }
+#person > .error, #who .actions { grid-column: 1 / -1; }
+#who .actions { justify-content: flex-end; }
+#who .actions .primary { min-height: max(44px, 3rem); padding: 0 1.4rem; border-radius: .9rem; }
+#who .actions .danger { margin: 0 auto 0 0; }
+#who .actions .danger:not(.sure) { margin-left: -1rem; }
+.primary:disabled { opacity: .4; }
+#normal { display: grid; gap: 1.5rem; }
+#normal-week { display: grid; gap: .5rem; }
+#normal-week div { display: grid; grid-template-columns: 2.25rem; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; gap: .5rem; }
+#normal-week button { height: max(44px, 3.1rem); padding: 0; display: grid; place-items: center; border-radius: .75rem; border: 2px dashed #9aa7b4; }
+#normal-week button[aria-pressed=true] { background: var(--c); border-color: transparent; border-style: solid; }
+#normal-week .face { width: 2.4rem; height: 2.4rem; }
+#normal-week [aria-pressed=false] .face { opacity: .3; }
+#normal-week :disabled { opacity: .45; cursor: default; }
+@media (max-width: 600px) {
+  #who-list { grid-template-columns: 1fr; }
+  .person { min-height: 4.25rem; }
+  .person .face, .person span { width: 3.25rem; height: 3.25rem; }
+  #person { column-gap: 1rem; }
+  #photo-now, #photo-canvas { width: 6.5rem; height: 6.5rem; }
+  #normal-week div { gap: .35rem; }
+  #normal-week .face { width: 2.1rem; height: 2.1rem; }
+}
 h3 { margin: 0; font-size: 1.1rem; }
-#settings-list, #profile, #person, #normal { display: grid; gap: .75rem; }
+#settings-list, #profile { display: grid; gap: .75rem; }
 #profiles { display: grid; gap: .5rem; }
 #profiles button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: .4rem 1rem; border-radius: .85rem; background: var(--c); font-size: 1.15rem; }
 #profiles button span { font-size: 1rem; }
-#add-profile, #add-person { justify-self: start; }
-#add-profile { margin-bottom: .75rem; }
-#persons { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .5rem; }
-#persons button { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border-radius: .85rem; background: var(--c); font-size: 1.15rem; }
-#persons .face { width: 3rem; height: 3rem; }
-#normal-week { display: grid; gap: .4rem; }
-#normal-week div { display: flex; align-items: center; gap: .4rem; }
-#normal-week b { width: 2.2rem; }
-#normal-week button { flex: 1; max-width: 6rem; height: max(44px, 3.1rem); display: grid; place-items: center; border-radius: .75rem; border: 2px dashed #9aa7b4; }
-#normal-week button[aria-pressed=true] { background: var(--c); border: 0; }
-#normal-week .face { width: 2.4rem; height: 2.4rem; }
-#normal-week [aria-pressed=false] .face { opacity: .3; }
-#follow-normal { justify-self: start; }
-#photo { display: flex; align-items: center; gap: 1rem; }
-#photo .face, #photo canvas { width: 8rem; height: 8rem; border-radius: 50%; flex: none; }
-#photo-now { padding: .4rem; border-radius: 50%; background: var(--c); }
-#photo canvas { cursor: grab; touch-action: none; border: .4rem solid var(--c); width: 8.8rem; height: 8.8rem; }
-#photo-zoom-label { display: block; margin-top: .75rem; font-size: 1rem; }
-#photo-zoom { display: block; width: 100%; padding: 0; border: 0; accent-color: #1d4ed8; }
-#profile > label, #person > label { font-weight: 600; margin-bottom: -.4rem; }
+#add-profile { justify-self: start; }
+#profile > label { font-weight: 600; margin-bottom: -.4rem; }
 .hint { font-size: 1rem; line-height: 1.4; color: #44505c; }
 .error, #login-error { color: #b42318; }
 .error:empty { display: none; }
@@ -223,6 +263,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .who, .now .who { border-radius: .85rem; height: 4.4rem; padding: 0; flex-direction: row; --s: 3.7rem; }
   .who:is([data-count="2"], [data-count="3"]) { --s: 3rem; }
   .who:is([data-count="4"], [data-count="5"], [data-count="6"]) { --s: 2rem; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; }
+  .who[data-count="4"] { grid-template-columns: 1fr 1fr; }
   .now .who { grid-auto-rows: 1fr !important; }
   .who[data-count="5"] .band:last-child { grid-column: auto; }
   .dinner { grid-column: 3; }
