@@ -180,6 +180,7 @@ function whoTile(n, day) {
 const isDaycare = (w) => w.id === 'kita' || /^(kita|kindergarten|krippe|tagesmutter|opvang|kdv|crèche|creche)$/i.test(w.name);
 
 const CALENDAR = 'M4 6.500h16V20H4zM4 11h16M8.500 4v4M15.500 4v4';
+const GRIP = 'M5 9h14M5 15h14';
 const CROSS = 'M6 6l12 12M18 6L6 18';
 const BACK = 'M14.500 5l-7 7 7 7';
 const PLUS = 'M12 5v14M5 12h14';
@@ -224,11 +225,26 @@ function go(n) {
   if (loaded && (n < loaded.from + 45 || n > loaded.to - 45)) readCalendars();
 }
 
-const files = new Map(); // person -> calendar text
+// All-day items come first, in the order of the names in the settings. The others follow by time.
+const inOrder = (a, b) => (a.time || '').localeCompare(b.time || '') || a.person - b.person;
+// The same names in another order. Events and the filter know a person by their place in the list.
+function arrange(people) {
+  const place = config.people.map((p) => people.findIndex((x) => x.id === p.id));
+  config = { ...config, people };
+  for (const list of Object.values(events)) {
+    for (const e of list) e.person = place[e.person] ?? e.person;
+    list.sort(inOrder);
+  }
+  if (only !== null) only = place[only];
+}
+
+const files = new Map(); // id of the name tag -> calendar text
 function readCalendars() {
   loaded = { from: selected - 200, to: selected + 400 };
   const next = {};
-  for (const [person, text] of files) {
+  for (const [id, text] of files) {
+    const person = config.people.findIndex((p) => p.id === id);
+    if (person < 0) continue;
     let list;
     try {
       list = expandCalendar(ICAL, text, { from: dayKey(loaded.from), to: dayKey(loaded.to), timeZone: config.timeZone });
@@ -240,7 +256,7 @@ function readCalendars() {
     const cakes = isBirthday({ person });
     for (const e of list) (next[e.date] ??= []).push(cakes ? birthday(e, person) : assignPerson(e, config.people, person));
   }
-  for (const list of Object.values(next)) list.sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.person - b.person);
+  for (const list of Object.values(next)) list.sort(inOrder);
   events = next;
   render();
 }
@@ -255,12 +271,12 @@ function remember() {
 async function refreshCalendars() {
   const missing = [];
   let changed = !loaded || failed.length > 0;
-  await Promise.all(config.people.map(async (p, i) => {
+  await Promise.all(config.people.map(async (p) => {
     if (!p.calendar) return;
     try {
       // Google can stamp each download with the time, which says nothing about changes.
       const text = (await api(`profiles/${p.id}/calendar`)).replace(/^DTSTAMP.*\r?\n/gm, '');
-      if (files.get(i) !== text) { files.set(i, text); changed = true; }
+      if (files.get(p.id) !== text) { files.set(p.id, text); changed = true; }
     } catch (error) {
       if (error.status === 401) throw error;
       missing.push(p.name);
@@ -310,9 +326,11 @@ async function refreshState() {
 async function refresh(calendarsToo) {
   try {
     if (calendarsToo) {
+      const before = saving;
       const next = await api('config');
-      if (JSON.stringify(next) !== JSON.stringify(config)) { files.clear(); only = null; }
-      config = next;
+      const sorted = (c) => JSON.stringify({ ...c, people: [...c.people].sort((a, b) => a.id - b.id) });
+      if (sorted(next) !== sorted(config)) { files.clear(); only = null; config = next; }
+      else if (saving === before && !pending) arrange(next.people); // else the order was changed here meanwhile
     }
     await refreshState();
     offline = false;
@@ -435,9 +453,66 @@ function listSettings() {
   $('settings-list').hidden = false;
   $('profile').hidden = true;
   $('profile-link').value = '';
-  $('profiles').replaceChildren(...config.people.map((p, i) => el('button', { colour: colour(i), onclick: () => editProfile(p) },
-    el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' }))));
+  $('order-hint').hidden = config.people.length < 2;
+  $('profiles').replaceChildren(...config.people.map((p, i) => el('div', { colour: colour(i) },
+    ...(config.people.length > 1 ? [el('button', { class: 'grip', 'aria-label': `${p.name} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []),
+    el('button', { class: 'tag', onclick: () => editProfile(p) },
+      el('b', { text: p.name }), el('span', { text: p.calendar ? 'Kalender verbunden' : 'Ohne Kalender' })))));
 }
+function moveProfile(from, to) {
+  if (from === to || to < 0 || to >= config.people.length) return;
+  const people = [...config.people];
+  people.splice(to, 0, ...people.splice(from, 1));
+  arrange(people);
+  listSettings();
+  render();
+  save('profiles/order', { ids: people.map((p) => p.id) });
+}
+// A finger drags a name by its grip, so that the rest of the row still scrolls. A mouse can take it anywhere.
+let drag = null, dragged = false;
+$('profiles').addEventListener('pointerdown', (event) => {
+  dragged = false;
+  const row = event.target.closest('#profiles > div');
+  if (drag || !row || event.button || config.people.length < 2 || (event.pointerType !== 'mouse' && !event.target.closest('.grip'))) return;
+  const rows = [...$('profiles').children], from = rows.indexOf(row);
+  drag = { id: event.pointerId, row, rows, from, to: from, y: event.clientY, scrolled: $('settings').scrollTop, step: rows[1].offsetTop - rows[0].offsetTop };
+});
+$('profiles').addEventListener('pointermove', (event) => {
+  if (event.pointerId !== drag?.id) return;
+  const { row, rows, from, y, scrolled, step } = drag, window = $('settings');
+  if (!dragged) {
+    if (Math.abs(event.clientY - y) < 5) return;
+    dragged = true;
+    $('profiles').setPointerCapture(event.pointerId);
+    $('profiles').classList.add('dragging');
+    row.classList.add('held');
+  }
+  const box = window.getBoundingClientRect();
+  if (event.clientY > box.bottom - 40) window.scrollTop += 10;
+  if (event.clientY < box.top + 40) window.scrollTop -= 10;
+  const way = Math.max(-from * step, Math.min((rows.length - 1 - from) * step, event.clientY - y + window.scrollTop - scrolled));
+  const to = drag.to = from + Math.round(way / step);
+  rows.forEach((r, i) => { r.style.translate = `0 ${r === row ? way : i > from && i <= to ? -step : i < from && i >= to ? step : 0}px`; });
+});
+for (const kind of ['pointerup', 'pointercancel']) $('profiles').addEventListener(kind, (event) => {
+  if (event.pointerId !== drag?.id) return;
+  const { row, rows, from, to } = drag;
+  drag = null;
+  $('profiles').classList.remove('dragging');
+  row.classList.remove('held');
+  for (const r of rows) r.style.translate = '';
+  if (dragged && kind === 'pointerup') moveProfile(from, to);
+});
+// Letting go of a name is not a tap on it.
+$('profiles').addEventListener('click', (event) => { if (dragged && event.detail) event.stopPropagation(); }, true);
+$('profiles').addEventListener('keydown', (event) => {
+  const by = { ArrowUp: -1, ArrowDown: 1 }[event.key], grip = event.target.closest('.grip');
+  if (!by || !grip || drag) return;
+  event.preventDefault();
+  const from = [...$('profiles').children].indexOf(grip.parentElement);
+  moveProfile(from, from + by);
+  $('profiles').children[Math.max(0, Math.min(config.people.length - 1, from + by))].firstChild.focus();
+});
 let draft; // the normal week being changed
 function openNormal() {
   draft = normals.at(-1).week.map((list) => list.filter((id) => who.some((w) => w.id === id)));

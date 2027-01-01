@@ -264,8 +264,16 @@ dialog .round { flex: none; width: max(44px, 3rem); height: max(44px, 3rem); pad
 h3 { margin: 0; font-size: 1.1rem; }
 #settings-list, #profile { display: grid; gap: .75rem; }
 #profiles { display: grid; gap: .5rem; }
-#profiles button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: .4rem 1rem; border-radius: .85rem; background: var(--c); font-size: 1.15rem; }
-#profiles button span { font-size: 1rem; }
+#profiles > div { display: flex; border-radius: .85rem; background: var(--c); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#profiles .tag { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: .4rem 1rem; font-size: 1.15rem; }
+#profiles .tag span { font-size: 1rem; }
+#profiles .grip { flex: none; width: 3.1rem; display: grid; place-items: center; color: #55616c; cursor: grab; touch-action: none; }
+#profiles .grip svg { width: 1.5rem; height: 1.5rem; }
+#profiles .grip + .tag { padding-left: 0; }
+#profiles.dragging > div:not(.held) { transition: translate .18s; }
+#profiles.dragging * { cursor: grabbing; }
+#profiles .held { position: relative; z-index: 1; box-shadow: 0 .4rem 1.2rem rgb(23 33 43 / .22); }
+@media (max-width: 600px) { #profiles .tag { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; } #profiles .tag span { font-size: .9rem; } }
 #add-profile { justify-self: start; }
 #profile > label { font-weight: 600; margin-bottom: -.4rem; }
 .hint { font-size: 1rem; line-height: 1.4; color: #44505c; }
