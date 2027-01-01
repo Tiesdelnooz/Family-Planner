@@ -23,6 +23,8 @@ export function weekEnds(now) {
 }
 // The same words as in the window where the deadline is chosen. Next week turns into this week by itself.
 export function dueText(due, now) {
+  const weeksAgo = (dayNumber(weekEnds(now)[0]) - dayNumber(weekEnds(dayNumber(due))[0])) / 7;
+  if (weeksAgo > 0) return weeksAgo === 1 ? 'Letzte Woche' : `Vor ${weeksAgo} Wochen`;
   if (dayNumber(due) < now) return `war bis ${dateText(due)}`;
   return ['Diese Woche', 'Spätestens nächste Woche'][weekEnds(now).indexOf(due)] ?? dateText(due);
 }
