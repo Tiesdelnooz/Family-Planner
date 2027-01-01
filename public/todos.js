@@ -24,7 +24,7 @@ export function weekEnds(now) {
 // The same words as in the window where the deadline is chosen. Next week turns into this week by itself.
 export function dueText(due, now) {
   if (dayNumber(due) < now) return `war bis ${dateText(due)}`;
-  return ['Diese Woche', 'Nächste Woche'][weekEnds(now).indexOf(due)] ?? dateText(due);
+  return ['Diese Woche', 'Spätestens nächste Woche'][weekEnds(now).indexOf(due)] ?? dateText(due);
 }
 
 // What the list shows: the ones with a deadline by date, and the ones for someday by age. A done to-do stays until the end of the day.
