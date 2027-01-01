@@ -2,7 +2,7 @@ import ICAL from './vendor/ical.js';
 import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
-import { ageText, arrangeTodos, dueText } from './todos.js';
+import { ageText, arrangeTodos, dateText, dueText, weekEnds } from './todos.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
@@ -694,7 +694,7 @@ function setDinner(name) {
   save('dinner/' + day, { name });
 }
 
-// The to-dos that the family shares. Each is a slip of paper that gets a deeper colour the longer it waits.
+// The to-dos that the family shares. Only a deadline gives one a colour: soon or passed.
 let removedTodo = null; // just deleted, and can still come back
 function changeTodo(todo, change) {
   todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change } : t));
@@ -724,23 +724,18 @@ function listTodos() {
   const now = today(), day = dayKey(now);
   const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
   const { soon, someday } = arrangeTodos(shown, now);
-  const slip = ({ todo, age, step, near, late, soon: isSoon, ask }) => {
+  const row = ({ todo, age, near, late }) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
-    const meta = todo.done ? 'erledigt' : [todo.due && dueText(todo.due, now), isSoon && !late && ageText(age)].filter(Boolean).join(', ') + (ask ? ', noch wichtig?' : '');
-    const classes = ['todo', isSoon ? 'step-' + step : 'someday', todo.done && 'done', near && 'near', late && 'late', ask && 'ask'].filter(Boolean).join(' ');
-    return el('div', { class: classes },
+    const meta = todo.done ? 'erledigt' : todo.due ? dueText(todo.due, now) : todo.someday ? ageText(age) : 'noch ohne Datum';
+    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' ') },
       el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => changeTodo(todo, { done: todo.done ? null : day }) },
-        el('span', {}, icon(CHECK))),
-      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), ...(meta ? [el('span', { text: meta })] : [])),
-      ...(ask ? [el('div', { class: 'answers' },
-        el('button', { text: 'Ja', onclick: () => changeTodo(todo, { since: day }) }),
-        el('button', { text: 'Irgendwann', onclick: () => changeTodo(todo, { since: day, someday: true }) }),
-        el('button', { text: 'Löschen', onclick: () => removeTodo(todo) }))] : []));
+        el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
+      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })));
   };
-  $('todos').replaceChildren(...soon.map(slip), ...(someday.length ? [el('h3', { text: 'Irgendwann' }), ...someday.map(slip)] : []),
-    ...(soon.length + someday.length ? [] : [el('p', { text: 'Nichts zu tun' })]));
+  $('todos').replaceChildren(...(soon.length ? soon.map(row) : [el('p', { text: 'Nichts zu tun' })]),
+    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map(row)] : []));
 }
 let openedTodo = null; // null for a new one
 function openTodo(todo) {
@@ -748,22 +743,31 @@ function openTodo(todo) {
   $('todo-title').textContent = todo ? 'Aufgabe ändern' : 'Neue Aufgabe';
   $('todo-line').textContent = todo ? `Auf der Liste ${ageText(today() - dayNumber(todo.since))}` : 'Für alle sichtbar';
   $('todo-text').value = todo?.text ?? '';
-  $('todo-due').value = todo?.due ?? '';
-  $(todo?.someday ? 'todo-someday' : 'todo-soon').checked = true;
-  $('todo-kind').hidden = $('remove-todo').hidden = !todo;
+  const ends = weekEnds(today());
+  $('this-week').textContent = `bis ${dateText(ends[0])}`;
+  $('next-week-end').textContent = `bis ${dateText(ends[1])}`;
+  // One from before every to-do needed a deadline has nothing chosen yet.
+  const when = !todo ? 'this' : todo.due ? ['this', 'next'][ends.indexOf(todo.due)] ?? 'date' : todo.someday ? 'someday' : '';
+  for (const choice of $('todo-form').elements.when) choice.checked = choice.value === when;
+  $('todo-due').value = when === 'date' ? todo.due : '';
+  showTodoDate();
+  $('remove-todo').hidden = !todo;
   $('save-todo').textContent = todo ? 'Speichern' : 'Hinzufügen';
+  $('todo').style.marginTop = '';
   openWindow($('todo'), todo ? undefined : $('todo-text'));
+  // Keeps its place when the date field shows.
+  $('todo').style.marginTop = $('todo').getBoundingClientRect().top + 'px';
+}
+function showTodoDate() {
+  $('todo-due').hidden = $('todo-due').disabled = $('todo-form').elements.when.value !== 'date';
 }
 function saveTodo() {
-  const text = $('todo-text').value.trim().replace(/\s+/g, ' '), due = $('todo-due').value || null, someday = $('todo-someday').checked;
+  const text = $('todo-text').value.trim().replace(/\s+/g, ' '), when = $('todo-form').elements.when.value, [thisWeek, nextWeek] = weekEnds(today());
   if (!text) return;
   $('todo').close();
-  const since = dayKey(today());
-  if (!openedTodo) return addTodo({ id: crypto.randomUUID(), text, since, due, someday: false, done: null });
-  const change = {};
-  if (text !== openedTodo.text) change.text = text;
-  if (due !== openedTodo.due) change.due = due;
-  if (someday !== openedTodo.someday) Object.assign(change, { someday, since });
+  const todo = { text, due: { this: thisWeek, next: nextWeek, date: $('todo-due').value }[when] ?? null, someday: when === 'someday' };
+  if (!openedTodo) return addTodo({ id: crypto.randomUUID(), since: dayKey(today()), done: null, ...todo });
+  const change = Object.fromEntries(Object.entries(todo).filter(([name, value]) => value !== openedTodo[name]));
   if (Object.keys(change).length) changeTodo(openedTodo, change);
 }
 
@@ -877,6 +881,12 @@ for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener
 $('clear-dinner').addEventListener('click', () => setDinner(''));
 $('add-todo').addEventListener('click', () => openTodo(null));
 $('remove-todo').addEventListener('click', () => { $('todo').close(); removeTodo(openedTodo); });
+$('todo-when').addEventListener('change', (event) => {
+  showTodoDate();
+  if (event.target.value !== 'date') return;
+  $('todo-due').focus();
+  try { $('todo-due').showPicker(); } catch { /* an older browser, a tap on the field opens it */ }
+});
 $('todo-form').addEventListener('submit', (event) => { event.preventDefault(); saveTodo(); });
 const weekAt = (by) => selected + 7 * by;
 const monthAt = (by) => firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by);

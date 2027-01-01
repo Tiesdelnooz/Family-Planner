@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dayNumber } from '../public/calendar.js';
-import { ageText, arrangeTodos, dueText } from '../public/todos.js';
+import { ageText, arrangeTodos, dueText, weekEnds } from '../public/todos.js';
 import { readTodo } from '../src/config.js';
 
 const now = dayNumber('2027-01-01');
@@ -11,27 +11,30 @@ const names = (list) => list.map((t) => t.todo.text);
 test('ages and dates are written in words', () => {
   assert.deepEqual([0, 1, 5, 7, 20, 59, 60, 95].map(ageText),
     ['seit heute', 'seit gestern', 'seit 5 Tagen', 'seit 1 Woche', 'seit 2 Wochen', 'seit 8 Wochen', 'seit 2 Monaten', 'seit 3 Monaten']);
-  assert.deepEqual(['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-04', '2027-01-08'].map((d) => dueText(d, now)),
-    ['war bis 31.\u00a0Dez', 'bis heute', 'bis morgen', 'bis Montag', 'bis 8.\u00a0Jan']);
+  assert.deepEqual(['2026-12-31', '2027-01-02', '2027-01-03', '2027-01-05', '2027-01-10', '2027-01-15'].map((d) => dueText(d, now)),
+    ['war bis Do, 31.\u00a0Dez', 'Sa, 2.\u00a0Jan', 'Diese Woche', 'Di, 5.\u00a0Jan', 'Spätestens nächste Woche', 'Fr, 15.\u00a0Jan']);
+  assert.deepEqual(['2026-12-28', '2026-12-27', '2026-12-21', '2026-12-20', '2026-12-13'].map((d) => dueText(d, now)),
+    ['war bis Mo, 28.\u00a0Dez', 'Letzte Woche', 'Letzte Woche', 'Vor 2 Wochen', 'Vor 3 Wochen']);
+  assert.equal(dueText('2027-01-03', dayNumber('2027-01-04')), 'Letzte Woche');
+  assert.equal(dueText('2027-01-10', dayNumber('2027-01-04')), 'Diese Woche'); // on the next Monday
 });
 
-test('a date within a week comes first, then the oldest', () => {
+test('deadlines go by date, someday goes by age', () => {
   const { soon, someday } = arrangeTodos([
-    todo('new', '2027-01-01'), todo('old', '2026-12-01'), todo('far', '2026-12-20', { due: '2027-02-01' }),
-    todo('monday', '2026-12-30', { due: '2027-01-04' }), todo('late', '2026-12-30', { due: '2026-12-31' }),
-    todo('holiday', '2026-06-01', { someday: true }), todo('insurance', '2026-12-01', { someday: true, due: '2027-01-05' })
+    todo('old without a date', '2026-11-01'), todo('far', '2026-12-20', { due: '2027-02-01' }), todo('tomorrow', '2027-01-01', { due: '2027-01-02' }),
+    todo('late', '2026-12-30', { due: '2026-12-31' }), todo('new without a date', '2026-12-30'),
+    todo('insurance', '2026-12-01', { someday: true }), todo('holiday', '2026-06-01', { someday: true }), todo('someday with a date', '2026-12-01', { someday: true, due: '2027-01-05' })
   ], now);
-  assert.deepEqual(names(soon), ['late', 'monday', 'insurance', 'old', 'far', 'new']);
-  assert.deepEqual(names(someday), ['holiday']);
-  assert.deepEqual(soon.map((t) => t.step), [0, 0, 3, 3, 1, 0]);
+  assert.deepEqual(names(soon), ['late', 'tomorrow', 'someday with a date', 'far', 'old without a date', 'new without a date']);
+  assert.deepEqual(names(someday), ['holiday', 'insurance']);
+  assert.deepEqual(names(soon.filter((t) => t.late)), ['late']);
+  assert.deepEqual(names(soon.filter((t) => t.near)), ['tomorrow']);
 });
 
-test('only the oldest one without a date is asked about, from four weeks on', () => {
-  const asked = (list) => names(arrangeTodos(list, now).soon.filter((t) => t.ask));
-  assert.deepEqual(asked([todo('a', '2026-11-01'), todo('b', '2026-10-01'), todo('c', '2026-09-01', { due: '2027-03-01' })]), ['b']);
-  assert.deepEqual(asked([todo('a', '2026-12-05')]), []);
-  assert.deepEqual(asked([todo('a', '2026-12-04')]), ['a']);
-  assert.deepEqual(asked([todo('a', '2026-12-04', { done: '2027-01-01' })]), []);
+test('a week ends on Sunday', () => {
+  assert.deepEqual(weekEnds(now), ['2027-01-03', '2027-01-10']); // a Friday
+  assert.deepEqual(weekEnds(dayNumber('2027-01-03')), ['2027-01-03', '2027-01-10']);
+  assert.deepEqual(weekEnds(dayNumber('2027-01-04')), ['2027-01-10', '2027-01-17']);
 });
 
 test('done to-dos stay until the end of the day', () => {
