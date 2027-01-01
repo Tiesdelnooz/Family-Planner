@@ -69,6 +69,8 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 @media (prefers-reduced-motion: reduce) { #refresh.busy svg { animation: none; opacity: .4; } }
 #fullscreen { color: #55616c; }
 #fullscreen svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
+#fullscreen:not([hidden]) + #refresh::before { content: ''; width: 1px; height: 1.25rem; margin-right: .45rem; background: #c3cbd3; }
+#fullscreen:not([hidden]) + #refresh { padding-left: .1rem; }
 #fullscreen:not(.on) .leave, #fullscreen.on .enter { display: none; }
 
 #week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
