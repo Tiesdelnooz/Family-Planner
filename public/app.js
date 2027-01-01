@@ -447,6 +447,8 @@ function openDinner(n) {
   $('dishes').style.flexBasis = $('dinner').style.marginTop = '';
   listDishes();
   $('dinner').showModal();
+  // Ready for typing, but not on a touch screen, where that would bring up the keyboard.
+  (matchMedia('(hover: hover) and (pointer: fine)').matches ? $('dish-search') : $('dinner')).focus();
   $('dishes').scrollTop = 0;
   // Keeps its place and height while searching and deleting, so nothing jumps.
   $('dinner').style.marginTop = $('dinner').getBoundingClientRect().top + 'px';
