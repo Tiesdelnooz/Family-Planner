@@ -735,6 +735,10 @@ function listTodos() {
   const now = today();
   const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
   const { soon, someday, done } = arrangeTodos(shown, now, justDone);
+  const overdue = soon.filter((t) => t.late && !t.todo.done && !t.todo.gone).length;
+  $('late-count').hidden = !overdue;
+  $('late-count').textContent = overdue;
+  $('todos-tab').setAttribute('aria-label', overdue ? `To-dos, ${overdue} überfällig` : 'To-dos');
   const row = ({ todo, age, near, late }) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
@@ -902,6 +906,25 @@ const aboveKeyboard = () => {
 };
 for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, aboveKeyboard);
 $('clear-dinner').addEventListener('click', () => setDinner(''));
+// On a phone the week and the to-dos each have a tab. Larger screens show both, and no tabs.
+const scrolled = {};
+let tab = 'week', leftAt = 0;
+function showTab(next) {
+  // A tap on the tab that is open goes back to the top.
+  scrolled[tab] = next === tab ? 0 : scrollY;
+  tab = next;
+  $('planner').classList.toggle('on-todos', tab === 'todos');
+  for (const name of ['week', 'todos']) $(name + '-tab').setAttribute('aria-current', name === tab ? 'page' : 'false');
+  scrollTo(0, scrolled[tab] ?? 0);
+}
+showTab(tab);
+$('week-tab').addEventListener('click', () => showTab('week'));
+$('todos-tab').addEventListener('click', () => showTab('todos'));
+// A phone keeps the page when the planner is closed, so opening it again later starts with the week too.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leftAt = Date.now();
+  else if (tab !== 'week' && Date.now() - leftAt > 10 * 60_000 && !document.querySelector('dialog[open]')) showTab('week');
+});
 $('add-todo').addEventListener('click', () => openTodo(null));
 $('remove-todo').addEventListener('click', () => { $('todo').close(); removeTodo(openedTodo); });
 $('todo-when').addEventListener('change', (event) => {
