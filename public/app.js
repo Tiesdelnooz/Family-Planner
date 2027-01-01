@@ -84,6 +84,7 @@ class ApiError extends Error {
 }
 async function api(path, method = 'GET', body) {
   const res = await fetch('/api/' + path, {
+    signal: method === 'GET' ? AbortSignal.timeout(20_000) : undefined, // a screen that is always on must not wait forever
     method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body)
   });
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
@@ -240,13 +241,19 @@ function remember() {
 
 async function refreshCalendars() {
   const missing = [];
+  let changed = !loaded || failed.length > 0;
   await Promise.all(config.people.map(async (p, i) => {
     if (!p.calendar) return;
-    try { files.set(i, await api(`profiles/${p.id}/calendar`)); } catch (error) {
+    try {
+      // Google can stamp each download with the time, which says nothing about changes.
+      const text = (await api(`profiles/${p.id}/calendar`)).replace(/^DTSTAMP.*\r?\n/gm, '');
+      if (files.get(i) !== text) { files.set(i, text); changed = true; }
+    } catch (error) {
       if (error.status === 401) throw error;
       missing.push(p.name);
     }
   }));
+  if (!changed && !missing.length) return; // the same as a minute ago
   failed = missing;
   // Nothing loaded at all: keep what is on the screen.
   if (files.size || !missing.length) { readCalendars(); remember(); } else render();
@@ -611,6 +618,19 @@ for (const dialog of document.querySelectorAll('dialog')) {
   });
 }
 
+// Keeps the screen on while the planner is in view. The device can refuse or end this, for example
+// to save power or until the first tap, so it is asked again every minute and on every tap.
+let awake = null, asking = false;
+async function stayAwake() {
+  if (!navigator.wakeLock || asking || document.hidden || (awake && !awake.released)) return;
+  asking = true;
+  try { awake = await navigator.wakeLock.request('screen'); } catch { /* asked again later */ }
+  asking = false;
+}
+stayAwake();
+setInterval(stayAwake, 60_000);
+document.addEventListener('click', stayAwake);
+
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
@@ -623,12 +643,13 @@ try {
 } catch { /* start empty */ }
 await refresh(true);
 
-setInterval(() => { if (!document.hidden && !$('planner').hidden) refresh(false); }, 60_000);
-setInterval(() => { if (!document.hidden && !$('planner').hidden) refresh(true); }, 5 * 60_000);
+const refreshIfShown = () => { if (!document.hidden && !$('planner').hidden) refresh(true); };
+setInterval(refreshIfShown, 60_000);
+addEventListener('online', refreshIfShown);
 setInterval(() => {
   if (selected === null || today() === lastToday) return;
-  if (selected === lastToday) selected = today(); // a screen left on today follows the date
+  const followed = selected === lastToday; // a screen left on today follows the date
   lastToday = today();
-  render();
+  go(followed ? lastToday : selected);
 }, 20_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('planner').hidden) refresh(true); });
+document.addEventListener('visibilitychange', () => { refreshIfShown(); stayAwake(); });

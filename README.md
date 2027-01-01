@@ -33,7 +33,8 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 
 ## Good to know
 
-- The planner checks Google every five minutes. Google can take longer to put a new event in the secret address.
+- The screen stays on while the planner is open and in view. On an iPad or iPhone this needs iOS 18.4 or later when the planner is opened from the Home Screen. Low power mode can still turn the screen off.
+- The planner checks Google every minute while it is in view. Google can take longer to put a new event in the secret address.
 - Events are read only. Add or change them in Google Calendar.
 - Without internet, a planner that is already open keeps showing the last plan.
 - The time zone is `TIME_ZONE` in `wrangler.jsonc`.

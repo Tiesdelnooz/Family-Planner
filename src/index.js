@@ -203,7 +203,7 @@ async function calendar(source) {
   if (!source?.url) return json({ error: 'not_found' }, 404);
   let upstream;
   try {
-    upstream = await fetch(source.url, { cf: { cacheTtl: 60 }, signal: AbortSignal.timeout(15000) });
+    upstream = await fetch(source.url, { cf: { cacheTtl: 30 }, signal: AbortSignal.timeout(15000) });
   } catch {
     return json({ error: 'calendar_unreachable' }, 502);
   }
