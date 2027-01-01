@@ -42,19 +42,19 @@ nav, .month-head, .month-head div { display: flex; align-items: center; }
 #people.filtered button:not([aria-pressed=true]) { opacity: .4; }
 #status { background: #fff; border-radius: .75rem; padding: .5rem .9rem; }
 
-.heads, #month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
+.heads, .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
 .heads { margin: .3rem 0 .25rem; font-size: .9rem; color: #55616c; }
 .heads b { font-weight: 400; }
 /* The month is only as tall as it needs, and the notes take the rest. On a low screen the month gives way first. */
 aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
-#month { min-height: 0; grid-auto-rows: minmax(0, max(46px, 3.3rem)); }
-#month button { align-self: center; height: 100%; max-height: max(44px, 3rem); border-radius: .5rem; text-align: center; }
-#month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
-#month .out { color: #5b6772; }
-#month .in-week { background: #eceff2; }
-#month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
-#month .busy::after { background: #7a55c4; }
-#month .now.busy::after { background: #17212b; }
+.month { min-height: 0; grid-auto-rows: minmax(0, max(46px, 3.3rem)); }
+.month button { align-self: center; height: 100%; max-height: max(44px, 3rem); border-radius: .5rem; text-align: center; }
+.month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
+.month .out { color: #5b6772; }
+.month .in-week { background: #eceff2; }
+.month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
+.month .busy::after { background: #7a55c4; }
+.month .now.busy::after { background: #17212b; }
 .notes { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
 #notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.4rem); line-height: 1.6; border-radius: .5rem; }
 #notes::placeholder { color: #6b5d1f; }
@@ -73,7 +73,16 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 #fullscreen:not([hidden]) + #refresh { padding-left: .1rem; }
 #fullscreen:not(.on) .leave, #fullscreen.on .enter { display: none; }
 
-#week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
+/* Holds the week or the month, and while swiping also the one that comes into view. Only sideways parts are cut off. */
+.pager { position: relative; display: flex; flex-direction: column; min-height: 0; column-gap: 1rem; }
+.week-side .pager { flex: 1; }
+.swiping { clip-path: inset(-2rem -.25rem); }
+.swiping > * { translate: var(--x); will-change: translate; }
+.pager > [inert] { position: absolute; top: 0; left: calc(var(--side) * (100% + 1rem)); width: 100%; }
+/* Up and down scrolling and zooming stay with the browser, swiping sideways is ours. */
+.swipe, .swipe * { -webkit-user-select: none; user-select: none; }
+html:not(.zoomed) :is(.swipe, .swipe *) { touch-action: pan-y pinch-zoom; }
+.week { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--days); gap: .45rem; }
 .day { min-height: 0; display: flex; flex-direction: column; gap: .5rem; padding: .45rem; border-radius: 1.1rem; background: #fff; container-type: inline-size; }
 /* A little space sets the weekend apart. */
 .day:nth-child(6) { margin-left: .6rem; }
@@ -267,7 +276,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   header nav { width: 100%; margin: 0; }
   #tags { width: 100%; justify-content: space-between; margin: 0; }
   header h1 { flex: 1; min-width: 0; }
-  #week { display: flex; flex-direction: column; }
+  .week { display: flex; flex-direction: column; }
   .day { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr) 7rem; grid-template-rows: auto 1fr; align-items: start; column-gap: .6rem; container-type: normal; }
   .day:nth-child(6) { margin: .4rem 0 0; }
   .day h3, .dinner { grid-row: 1 / 3; }
@@ -286,7 +295,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .now .event { padding: .5rem; font-size: inherit; }
   .dinner { min-height: 4rem; border-top: 0; border-left: 1px solid #d5dbe1; padding: .2rem 0 .2rem .6rem; }
   .dinner strong, .now .dinner strong { font-size: 1rem; }
-  #month { grid-auto-rows: 2.75rem; }
+  .month { grid-auto-rows: 2.75rem; }
   .notes { min-height: 14rem; }
 }
 /* Room for four name tags beside the "Aktuelle Woche" button. */
@@ -310,7 +319,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   #tags { gap: 0; margin-right: -.6rem; }
   .card { padding: .7rem .6rem; }
   .month-head h2 { font-size: 1.05rem; }
-  #week { gap: .3rem; }
+  .week { gap: .3rem; }
   .day { padding: .3rem; }
   .event { padding: .4rem .3rem; }
 }

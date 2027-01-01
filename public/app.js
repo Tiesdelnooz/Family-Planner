@@ -125,9 +125,16 @@ function render() {
   $('status').hidden = !messages.length;
   $('status').textContent = messages.join(' ');
 
+  fillWeek($('week'), selected);
+  $('month-title').textContent = `${MONTHS[monthOf(selected)]} ${date(selected).getUTCFullYear()}`;
+  fillMonth($('month'), selected);
+}
+// These two also draw the neighbour that comes into view while swiping.
+function fillWeek(node, shown) {
+  const now = today(), monday = shown - weekday(shown);
   // Today is wider than the other days.
-  $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
-  $('week').replaceChildren(...DAYS.map((day, i) => {
+  node.style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
+  node.replaceChildren(...DAYS.map((day, i) => {
     const n = monday + i, dinner = dinners[dayKey(n)], isToday = n === now;
     return el('section', { class: isToday ? 'day now' : n < now ? 'day past' : 'day', 'aria-label': long(n) + (isToday ? ', heute' : '') },
       el('h3', {}, el('b', { class: 'full', text: day }), el('b', { class: 'short', text: day.slice(0, 2) }),
@@ -137,14 +144,15 @@ function render() {
       el('button', { class: 'dinner', 'aria-label': `Abendessen am ${day}: ${dinner || 'Gericht auswählen'}`, onclick: () => openDinner(n) },
         el('span', {}, icon(POT), ...(isToday ? [el('i', { text: 'Abendessen' })] : [])), dish(dinner)));
   }));
-
-  const year = date(selected).getUTCFullYear(), month = monthOf(selected);
-  $('month-title').textContent = `${MONTHS[month]} ${year}`;
+}
+function fillMonth(node, shown) {
+  const now = today(), monday = shown - weekday(shown), sunday = monday + 6;
+  const year = date(shown).getUTCFullYear(), month = monthOf(shown);
   const first = firstOf(year, month), start = first - weekday(first);
   const count = Math.ceil((firstOf(year, month + 1) - start) / 7) * 7;
   // A dot marks what the whole family does. With no family calendar, it marks any event.
   const hasFamily = config.people.some((p, i) => p.calendar && isFamily({ person: i }));
-  $('month').replaceChildren(...Array.from({ length: count }, (_, i) => {
+  node.replaceChildren(...Array.from({ length: count }, (_, i) => {
     const n = start + i;
     const classes = [monthOf(n) !== month && 'out', n >= monday && n <= sunday && 'in-week', n === now && 'now',
       eventsOn(n).some((e) => !hasFamily || isFamily(e)) && 'busy'].filter(Boolean).join(' ');
@@ -698,12 +706,104 @@ $('notes').addEventListener('input', () => {
   clearTimeout(notesTimer);
   notesTimer = setTimeout(() => { notesTimer = null; save('notes', { text: $('notes').value }); }, 700);
 });
-$('prev-week').addEventListener('click', () => go(selected - 7));
-$('next-week').addEventListener('click', () => go(selected + 7));
+const weekAt = (by) => selected + 7 * by;
+const monthAt = (by) => firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by);
+$('prev-week').addEventListener('click', () => go(weekAt(-1)));
+$('next-week').addEventListener('click', () => go(weekAt(1)));
 $('current-week').addEventListener('click', () => go(today()));
-const shiftMonth = (by) => go(firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by));
-$('prev-month').addEventListener('click', () => shiftMonth(-1));
-$('next-month').addEventListener('click', () => shiftMonth(1));
+$('prev-month').addEventListener('click', () => go(monthAt(-1)));
+$('next-month').addEventListener('click', () => go(monthAt(1)));
+
+// Swiping with a finger: the week or month moves along, with the next or previous one beside it.
+// The style sheet leaves only up and down scrolling to the browser here, which then cancels the pointer.
+// Zoomed in, a finger moves the page instead.
+const isZoomed = () => window.visualViewport?.scale > 1.01;
+window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('zoomed', isZoomed()));
+const EDGE = 24; // a swipe from the edge of the screen belongs to the browser
+function swipeable(shown, area, fill, at) {
+  const pager = shown.parentElement;
+  let finger = null, beside = null, by = 0, settle = null, swiped = false;
+  const move = (x) => pager.style.setProperty('--x', x + 'px');
+  const step = () => shown.offsetWidth + parseFloat(getComputedStyle(pager).columnGap);
+  const clear = () => {
+    beside?.remove();
+    beside = null;
+    by = 0;
+    pager.classList.remove('swiping');
+    move(0);
+  };
+  function showBeside(next) {
+    if (by === next) return;
+    beside?.remove();
+    by = next;
+    beside = el('div', { class: shown.className, inert: '', 'aria-hidden': 'true' });
+    fill(beside, at(by));
+    beside.style.setProperty('--side', by);
+    // The same height, unless a month has more or fewer weeks.
+    if (beside.childElementCount === shown.childElementCount) beside.style.height = shown.offsetHeight + 'px';
+    pager.append(beside);
+  }
+  function letGo(event) {
+    if (!finger || event.pointerId !== finger.id) return;
+    const { x, swiping, speed, last } = finger;
+    finger = null;
+    if (!swiping) return;
+    const dx = event.type === 'pointerup' ? event.clientX - x : 0;
+    const fast = event.timeStamp - last.at < 80 && Math.abs(speed) > .35 ? -Math.sign(speed) : 0; // px per ms
+    const turn = event.type === 'pointerup' && (fast ? fast === by : Math.abs(dx) > step() / 3);
+    const moving = [shown, beside].map((node) => node.animate({ translate: [getComputedStyle(pager).getPropertyValue('--x'), (turn ? -by * step() : 0) + 'px'] },
+      { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'forwards' }));
+    settle = () => {
+      settle = null;
+      const target = at(by);
+      for (const m of moving) m.cancel();
+      clear();
+      if (turn) go(target);
+    };
+    const mine = settle;
+    moving[0].onfinish = () => { if (settle === mine) settle(); };
+  }
+  area.addEventListener('pointerdown', (event) => {
+    settle?.(); // the next swipe can start before the last one has come to rest
+    swiped = false;
+    if (event.pointerType === 'mouse' || isZoomed()) return;
+    if (!event.isPrimary) { // a second finger
+      if (finger) letGo({ type: 'pointercancel', pointerId: finger.id });
+      return;
+    }
+    const { clientX: x, clientY: y, timeStamp } = event;
+    finger = x < EDGE || x > innerWidth - EDGE ? null : { id: event.pointerId, x, y, swiping: false, speed: 0, last: { x, at: timeStamp } };
+  });
+  area.addEventListener('pointermove', (event) => {
+    if (!finger || event.pointerId !== finger.id) return;
+    const dx = event.clientX - finger.x, dy = event.clientY - finger.y;
+    if (!finger.swiping) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dx) < Math.abs(dy) * 1.3) { finger = null; return; }
+      finger.swiping = swiped = true;
+      area.setPointerCapture(event.pointerId); // also when the day under the finger is drawn again
+      pager.classList.add('swiping');
+    }
+    const time = event.timeStamp - finger.last.at;
+    if (time > 0) {
+      finger.speed = .5 * finger.speed + .5 * (event.clientX - finger.last.x) / time;
+      finger.last = { x: event.clientX, at: event.timeStamp };
+    }
+    showBeside(dx < 0 ? 1 : -1);
+    move(Math.max(-step(), Math.min(step(), dx)));
+  });
+  for (const kind of ['pointerup', 'pointercancel']) area.addEventListener(kind, letGo);
+  // Otherwise the browser sees a flick of its own too, and ignores a tap that comes soon after it.
+  area.addEventListener('touchmove', (event) => { if (finger?.swiping && event.cancelable) event.preventDefault(); }, { passive: false });
+  // The end of a swipe is not a tap on the day where it started.
+  area.addEventListener('click', (event) => {
+    if (!swiped || !event.detail) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
+swipeable($('week'), $('week').parentElement, fillWeek, weekAt);
+swipeable($('month'), $('month').closest('.card'), fillMonth, monthAt);
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', (event) => {
     if ((event.target === dialog && !dialog.querySelector('form:not([hidden], #find)')) || event.target.closest('[data-close]')) dialog.close();
