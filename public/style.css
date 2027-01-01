@@ -45,19 +45,61 @@ nav, .month-head, .month-head div { display: flex; align-items: center; }
 .heads, .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
 .heads { margin: .3rem 0 .25rem; font-size: .9rem; color: #55616c; }
 .heads b { font-weight: 400; }
-/* The month is only as tall as it needs, and the notes take the rest. On a low screen the month gives way first. */
+/* The month is kept low, and the to-dos take the rest. On a low screen the month gives way first. */
 aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
-.month { min-height: 0; grid-auto-rows: minmax(0, max(46px, 3.3rem)); }
-.month button { align-self: center; height: 100%; max-height: max(44px, 3rem); border-radius: .5rem; text-align: center; }
+.month { min-height: 0; grid-auto-rows: minmax(0, max(34px, 2.4rem)); }
+.month button { align-self: center; height: 100%; border-radius: .5rem; text-align: center; line-height: 1.15; }
 .month button::after { content: ''; display: block; width: .375rem; height: .375rem; margin: .125rem auto 0; border-radius: 50%; }
 .month .out { color: #5b6772; }
 .month .in-week { background: #eceff2; }
 .month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
 .month .busy::after { background: #7a55c4; }
 .month .now.busy::after { background: #17212b; }
-.notes { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
-#notes { field-sizing: content; flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; font-size: max(16px, 1.4rem); line-height: 1.6; border-radius: .5rem; }
-#notes::placeholder { color: #6b5d1f; }
+.todos { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; padding-right: .5rem; padding-bottom: 0; display: flex; flex-direction: column; gap: .2rem; }
+.todos-head { flex: none; height: 2.1rem; display: flex; align-items: center; justify-content: space-between; }
+#todos { flex: 1; min-height: 0; overflow-y: auto; padding: 0 .4rem .7rem 0; display: flex; flex-direction: column; gap: .35rem; scrollbar-width: none; }
+#todos > * { flex: none; }
+#todos > p, #todos > h3 { color: #5c5020; }
+#todos > h3 { margin: .4rem 0 -.1rem; font-size: max(13px, .9rem); font-weight: 800; }
+/* From new to four weeks old. */
+.todo { --paper: #fff; display: flex; flex-wrap: wrap; align-items: stretch; padding: 0 .5rem; border-radius: .7rem; background: var(--paper); }
+.todo.step-1 { --paper: #ffe894; }
+.todo.step-2 { --paper: #ffd06b; }
+.todo.step-3 { --paper: #ffb257; }
+.todo.someday { --paper: none; }
+.todo.done { --paper: #fffaf0; }
+.tick { flex: none; width: 1.95rem; min-height: max(44px, 2.9rem); display: grid; align-items: center; margin-left: -.5rem; padding-left: .55rem; box-sizing: content-box; }
+.tick span { width: 1.5rem; height: 1.5rem; display: grid; place-items: center; border: 2px solid #6b5d1f; border-radius: 50%; background: #fff; color: #fff; }
+.tick svg { width: .95rem; height: .95rem; stroke-width: 3.5; }
+.done .tick span { background: #3f7d4e; border-color: #3f7d4e; }
+.what { flex: 1; min-width: 0; padding: .3rem 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
+.what b { font-size: 1.05rem; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
+.what span { font-size: max(13px, .88rem); color: #4a3f14; }
+.near .what span, .ask .what span { font-weight: 700; }
+.late .what span { color: #8f1409; }
+.done .what b { text-decoration: line-through; }
+.done .what span { color: #5c5020; font-weight: 400; }
+.answers { width: 100%; padding-bottom: .5rem; display: flex; gap: .35rem; }
+.answers button { flex: 1 1 auto; min-height: max(40px, 2.6rem); padding: 0 .35rem; border-radius: .6rem; background: #fff; font-size: max(13px, .9rem); font-weight: 700; text-align: center; }
+.todo.gone { align-items: center; padding-right: 0; }
+.todo.gone p { flex: 1; font-size: max(13px, .9rem); overflow-wrap: break-word; }
+.todo.gone .plain { color: #1d4ed8; }
+#todo-form { display: grid; gap: .5rem; }
+#todo-form > label { font-weight: 600; }
+#todo-text, #todo-due { width: 100%; height: 3.75rem; padding: 0 1.1rem; border: 1.5px solid #758391; border-radius: .9rem; margin-bottom: .75rem; }
+/* Safari makes a date field as small as its text, and centres it. */
+#todo-due { appearance: none; display: flex; align-items: center; }
+#todo-due::-webkit-date-and-time-value { text-align: left; }
+#todo-due::-webkit-calendar-picker-indicator { margin-left: auto; }
+#todo-kind { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
+#todo-kind label { padding: .7rem 1rem; border-radius: .9rem; background: #f1f3f6; cursor: pointer; }
+#todo-kind label:has(:checked) { background: #e3ecff; box-shadow: inset 0 0 0 2px #1d4ed8; }
+#todo-kind label:has(:focus-visible) { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+#todo-kind input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#todo-kind b, #todo-kind span { display: block; }
+#todo-kind span { font-size: .95rem; color: #44505c; }
+#todo .danger { margin: 0 auto 0 -1rem; }
+#todo .primary { margin-left: auto; min-height: max(44px, 3rem); padding: 0 1.4rem; border-radius: .9rem; }
 
 /* When the calendars last loaded. Quiet, with a tap area that is larger than it looks. */
 .tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; margin: -.6rem 0 -.9rem; }
@@ -291,7 +333,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
 .gate { max-width: 24rem; margin: 18vh auto 0; padding: 1.5rem; display: grid; gap: .75rem; background: #fff; border-radius: 1rem; font-size: 1.1rem; }
 .gate .primary { text-align: center; min-height: 3rem; }
 
-/* Phones and upright tablets: days under each other, then month and notes. */
+/* Phones and upright tablets: days under each other, then the to-dos and the month. */
 @media (max-width: 860px), (orientation: portrait) {
   html { font-size: clamp(16px, 2.1vw, 24px); }
   #planner { height: auto; display: flex; flex-direction: column; padding: 1rem; }
@@ -321,7 +363,7 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .dinner { min-height: 4rem; border-top: 0; border-left: 1px solid #d5dbe1; padding: .2rem 0 .2rem .6rem; }
   .dinner strong, .now .dinner strong { font-size: 1rem; }
   .month { grid-auto-rows: 2.75rem; }
-  .notes { min-height: 14rem; }
+  .todos { order: -1; flex: none; min-height: 11.5rem; }
   /* The time is far down here, so this stays in view. */
   #update { position: fixed; z-index: 5; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); translate: -50% 0; min-height: max(44px, 2.75rem); padding: 0 1.2rem; border-radius: 1.5rem; box-shadow: 0 .3rem 1rem rgb(23 33 43 / .22); }
 }

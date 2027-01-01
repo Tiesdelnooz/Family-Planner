@@ -2,6 +2,7 @@ import ICAL from './vendor/ical.js';
 import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
+import { ageText, arrangeTodos, dueText } from './todos.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
 let dinners = {};
 let dishes = [];          // what can be picked for dinner
+let todos = [];           // shared by the family
 let days = {};            // day -> who the kids are with
 let normals = [{ since: '', week: [[], [], [], [], [], [], []] }]; // who is there on each weekday from a date on, unless the day has its own choice
 let who = ['Mama', 'Papa', 'Kita'].map((name, i) => ({ id: name.toLowerCase(), name, colour: i, photo: 0 })); // people for the day tiles
@@ -24,7 +26,6 @@ let selected = null;      // day number shown
 let only = null;          // person picked at the top
 let editing = null;       // day whose dinner is open
 let lastToday = null;
-let notesTimer = null;
 
 const today = () => dayNumber(new Intl.DateTimeFormat('en-CA', { timeZone: config.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
 const weekday = (n) => (((n + 3) % 7) + 7) % 7; // 1 January 1970 was a Thursday
@@ -130,6 +131,7 @@ function render() {
   fillWeek($('week'), selected);
   $('month-title').textContent = `${MONTHS[monthOf(selected)]} ${date(selected).getUTCFullYear()}`;
   fillMonth($('month'), selected);
+  listTodos();
 }
 // These two also draw the neighbour that comes into view while swiping.
 function fillWeek(node, shown) {
@@ -265,7 +267,7 @@ function readCalendars() {
 function remember() {
   try {
     const near = Object.fromEntries(Object.entries(events).filter(([day]) => Math.abs(dayNumber(day) - today()) < 60));
-    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, refreshed, notes: $('notes').value }));
+    localStorage.setItem(CACHE, JSON.stringify({ config, events: near, dinners, dishes, days, who, normals, refreshed, todos }));
   } catch { /* storage can be full or off */ }
 }
 
@@ -314,7 +316,6 @@ $('refresh').addEventListener('click', async () => {
 $('update').addEventListener('click', async () => {
   $('update').disabled = true;
   unsaved = false;
-  if (notesTimer) saveNotes();
   await lastSave;
   // Without internet, or with a change that could not be saved, this window stays as it is.
   const reachable = await api('config').then(() => true, () => false);
@@ -328,12 +329,12 @@ async function refreshState() {
   const before = saving;
   const state = await api('state');
   who = state.who;
-  if (saving !== before || pending || notesTimer) return; // a change was made meanwhile
+  if (saving !== before || pending) return; // a change was made meanwhile
   dinners = state.dinners;
   dishes = state.dishes;
   days = state.days ?? {};
   normals = state.normals;
-  if (document.activeElement !== $('notes')) $('notes').value = state.notes;
+  todos = state.todos;
 }
 
 async function refresh(calendarsToo) {
@@ -693,6 +694,79 @@ function setDinner(name) {
   save('dinner/' + day, { name });
 }
 
+// The to-dos that the family shares. Each is a slip of paper that gets a deeper colour the longer it waits.
+let removedTodo = null; // just deleted, and can still come back
+function changeTodo(todo, change) {
+  todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change } : t));
+  render();
+  save('todo/' + todo.id, change);
+}
+function addTodo(todo) {
+  todos = [...todos, todo];
+  render();
+  const { id, ...fields } = todo;
+  save('todo/' + id, { ...fields, isNew: true });
+}
+function removeTodo(todo) {
+  clearTimeout(removedTodo?.timer);
+  removedTodo = { todo, timer: setTimeout(() => { removedTodo = null; listTodos(); }, 8000) };
+  todos = todos.filter((t) => t.id !== todo.id);
+  render();
+  save('todo/' + todo.id, { gone: true });
+}
+function undoRemoveTodo() {
+  const { todo, timer } = removedTodo;
+  clearTimeout(timer);
+  removedTodo = null;
+  addTodo(todo);
+}
+function listTodos() {
+  const now = today(), day = dayKey(now);
+  const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
+  const { soon, someday } = arrangeTodos(shown, now);
+  const slip = ({ todo, age, step, near, late, soon: isSoon, ask }) => {
+    if (todo.gone) {
+      return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
+    }
+    const meta = todo.done ? 'erledigt' : [todo.due && dueText(todo.due, now), isSoon && !late && ageText(age)].filter(Boolean).join(', ') + (ask ? ', noch wichtig?' : '');
+    const classes = ['todo', isSoon ? 'step-' + step : 'someday', todo.done && 'done', near && 'near', late && 'late', ask && 'ask'].filter(Boolean).join(' ');
+    return el('div', { class: classes },
+      el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => changeTodo(todo, { done: todo.done ? null : day }) },
+        el('span', {}, icon(CHECK))),
+      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), ...(meta ? [el('span', { text: meta })] : [])),
+      ...(ask ? [el('div', { class: 'answers' },
+        el('button', { text: 'Ja', onclick: () => changeTodo(todo, { since: day }) }),
+        el('button', { text: 'Irgendwann', onclick: () => changeTodo(todo, { since: day, someday: true }) }),
+        el('button', { text: 'Löschen', onclick: () => removeTodo(todo) }))] : []));
+  };
+  $('todos').replaceChildren(...soon.map(slip), ...(someday.length ? [el('h3', { text: 'Irgendwann' }), ...someday.map(slip)] : []),
+    ...(soon.length + someday.length ? [] : [el('p', { text: 'Nichts zu tun' })]));
+}
+let openedTodo = null; // null for a new one
+function openTodo(todo) {
+  openedTodo = todo;
+  $('todo-title').textContent = todo ? 'Aufgabe ändern' : 'Neue Aufgabe';
+  $('todo-line').textContent = todo ? `Auf der Liste ${ageText(today() - dayNumber(todo.since))}` : 'Für alle sichtbar';
+  $('todo-text').value = todo?.text ?? '';
+  $('todo-due').value = todo?.due ?? '';
+  $(todo?.someday ? 'todo-someday' : 'todo-soon').checked = true;
+  $('todo-kind').hidden = $('remove-todo').hidden = !todo;
+  $('save-todo').textContent = todo ? 'Speichern' : 'Hinzufügen';
+  openWindow($('todo'), todo ? undefined : $('todo-text'));
+}
+function saveTodo() {
+  const text = $('todo-text').value.trim().replace(/\s+/g, ' '), due = $('todo-due').value || null, someday = $('todo-someday').checked;
+  if (!text) return;
+  $('todo').close();
+  const since = dayKey(today());
+  if (!openedTodo) return addTodo({ id: crypto.randomUUID(), text, since, due, someday: false, done: null });
+  const change = {};
+  if (text !== openedTodo.text) change.text = text;
+  if (due !== openedTodo.due) change.due = due;
+  if (someday !== openedTodo.someday) Object.assign(change, { someday, since });
+  if (Object.keys(change).length) changeTodo(openedTodo, change);
+}
+
 $('login').addEventListener('submit', async (event) => {
   event.preventDefault();
   $('login-error').textContent = '';
@@ -794,22 +868,16 @@ $('dishes').addEventListener('contextmenu', (event) => { if (heldDish) event.pre
 // Keeps the window above the keyboard of a phone.
 const aboveKeyboard = () => {
   const { height, offsetTop } = window.visualViewport;
-  for (const id of ['dinner', 'who']) {
+  for (const id of ['dinner', 'who', 'todo']) {
     $(id).style.setProperty('--visible', height + 'px');
     $(id).style.setProperty('--keyboard', Math.max(0, innerHeight - height - offsetTop) + 'px');
   }
 };
 for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, aboveKeyboard);
 $('clear-dinner').addEventListener('click', () => setDinner(''));
-$('notes').addEventListener('input', () => {
-  clearTimeout(notesTimer);
-  notesTimer = setTimeout(saveNotes, 700);
-});
-function saveNotes() {
-  clearTimeout(notesTimer);
-  notesTimer = null;
-  save('notes', { text: $('notes').value });
-}
+$('add-todo').addEventListener('click', () => openTodo(null));
+$('remove-todo').addEventListener('click', () => { $('todo').close(); removeTodo(openedTodo); });
+$('todo-form').addEventListener('submit', (event) => { event.preventDefault(); saveTodo(); });
 const weekAt = (by) => selected + 7 * by;
 const monthAt = (by) => firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by);
 $('prev-week').addEventListener('click', () => go(weekAt(-1)));
@@ -950,8 +1018,7 @@ document.addEventListener('focusin', (event) => {
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
-    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals, refreshed = null } = seen);
-    $('notes').value = seen.notes;
+    ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals, refreshed = null, todos = [] } = seen);
     selected = lastToday = today();
     show('planner');
     render();

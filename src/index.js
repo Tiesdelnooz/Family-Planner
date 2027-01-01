@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, tomorrow, weekdayOf } from './config.js';
+import { cleanAddress, cleanName, freeColour, parseCalendars, photoBytes, readTodo, today, tomorrow, weekdayOf } from './config.js';
 import { VERSION } from '../public/vendor/version.js';
 import { isBirthdays, isEveryone, MAX_PEOPLE } from '../public/who.js';
 
@@ -7,6 +7,7 @@ const COOKIE = '__Host-session';
 const YEAR = 60 * 60 * 24 * 365;
 const DISHES = ['Curry', 'Pfannkuchen', 'Wraps'];
 const MAX_DISHES = 200;
+const MAX_TODOS = 200;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW = 15 * 60 * 1000;
 const MAX_PER_DAY = 4;
@@ -30,7 +31,7 @@ function same(a, b) {
   return diff === 0;
 }
 
-// Keeps dinners, whose day it is, notes, name tags with their calendar address, people with their photo and failed logins. There is one store for the whole family.
+// Keeps dinners, whose day it is, to-dos, name tags with their calendar address, people with their photo and failed logins. There is one store for the whole family.
 export class FamilyStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -40,6 +41,7 @@ export class FamilyStore extends DurableObject {
       CREATE TABLE IF NOT EXISTS dishes (name TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, who TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, text TEXT NOT NULL, since TEXT NOT NULL, due TEXT, someday INTEGER NOT NULL DEFAULT 0, done TEXT);
       CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL, colour INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS who (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, name TEXT NOT NULL, colour INTEGER NOT NULL, photo TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 1);
@@ -99,6 +101,8 @@ export class FamilyStore extends DurableObject {
       dinners: Object.fromEntries(this.sql.exec('SELECT date, name FROM dinners').toArray().map((d) => [d.date, d.name])),
       dishes: this.dishes(),
       days: Object.fromEntries(this.sql.exec('SELECT date, who FROM days').toArray().map((d) => [d.date, d.who ? d.who.split(',') : []])),
+      todos: this.todos(),
+      // For pages opened before the to-dos took the place of the notes.
       notes: this.sql.exec('SELECT text FROM notes').toArray()[0]?.text ?? ''
     };
   }
@@ -220,6 +224,24 @@ export class FamilyStore extends DurableObject {
     if (wanted && !this.fits(wanted, this.thereOn(date))) return 'day_full';
     if (wanted) this.sql.exec('INSERT INTO days (date, who) VALUES (?1, ?2) ON CONFLICT (date) DO UPDATE SET who = ?2', date, this.known(wanted).join(','));
     else this.sql.exec('DELETE FROM days WHERE date = ?', date);
+    return '';
+  }
+  // Dates are written as 2027-01-31. A to-do that was done is gone the next day.
+  todos() {
+    this.sql.exec('DELETE FROM todos WHERE done < ?', today(this.env.TIME_ZONE || 'Europe/Amsterdam'));
+    return this.sql.exec('SELECT id, text, since, due, someday, done FROM todos').toArray().map((t) => ({ ...t, someday: Boolean(t.someday) }));
+  }
+  // Changes only the given fields, so that two people can change the same to-do. One that was deleted meanwhile stays deleted.
+  changeTodo(id, { isNew, gone, ...fields }) {
+    if (gone) this.sql.exec('DELETE FROM todos WHERE id = ?', id);
+    else if (isNew && this.sql.exec('SELECT COUNT(*) AS n FROM todos WHERE id <> ?', id).one().n >= MAX_TODOS) return 'too_many';
+    else {
+      if (isNew) this.sql.exec('INSERT OR IGNORE INTO todos (id, text, since) VALUES (?, ?, ?)', id, fields.text, fields.since);
+      if ('someday' in fields) fields.someday = Number(fields.someday);
+      for (const name of ['text', 'since', 'due', 'someday', 'done']) {
+        if (name in fields) this.sql.exec(`UPDATE todos SET ${name} = ? WHERE id = ?`, fields[name], id);
+      }
+    }
     return '';
   }
   setNotes(text) {
@@ -429,6 +451,12 @@ async function api(request, env, path) {
     const { week } = await request.json();
     if (!Array.isArray(week) || week.length !== 7 || !week.every(isList)) return json({ error: 'invalid' }, 400);
     return result(await store(env).setNormal(week, tomorrow(env.TIME_ZONE || 'Europe/Amsterdam')));
+  }
+  const todo = route.match(/^PUT \/api\/todo\/([\w-]{1,40})$/);
+  if (todo) {
+    const change = readTodo(await request.json());
+    if (!change) return json({ error: 'invalid' }, 400);
+    return result(await store(env).changeTodo(todo[1], change));
   }
   if (route === 'PUT /api/notes') {
     const { text } = await request.json();

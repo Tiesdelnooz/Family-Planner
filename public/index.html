@@ -53,9 +53,12 @@
       <div class="heads"><b>Mo</b><b>Di</b><b>Mi</b><b>Do</b><b>Fr</b><b>Sa</b><b>So</b></div>
       <div class="pager"><div id="month" class="month"></div></div>
     </section>
-    <section class="card notes">
-      <h2><label for="notes">Notizen</label></h2>
-      <textarea id="notes" maxlength="500" placeholder="Zum Schreiben tippen"></textarea>
+    <section class="card todos" aria-labelledby="todos-title">
+      <div class="todos-head">
+        <h2 id="todos-title">Aufgaben</h2>
+        <button id="add-todo" class="arrow" aria-label="Aufgabe hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div id="todos"></div>
     </section>
     <div class="tools">
       <button id="fullscreen" class="arrow" aria-label="Vollbild" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="leave" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
@@ -112,6 +115,24 @@
     <div id="normal-week"></div>
     <p id="normal-error" class="error" role="alert"></p>
     <div class="actions"><button class="primary">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="todo" class="sheet" aria-labelledby="todo-title">
+  <div class="top"><div><h2 id="todo-title"></h2><p id="todo-line"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
+  <form id="todo-form">
+    <label for="todo-text">Was ist zu tun?</label>
+    <input id="todo-text" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="Zum Beispiel: Pakete zur Post" required>
+    <label for="todo-due">Bis wann? (freiwillig)</label>
+    <input id="todo-due" type="date">
+    <div id="todo-kind" role="radiogroup" aria-label="Wann?">
+      <label><input type="radio" name="todo-kind" id="todo-soon"><b>Bald</b><span>Wird mit der Zeit farbig</span></label>
+      <label><input type="radio" name="todo-kind" id="todo-someday"><b>Irgendwann</b><span>Bleibt ohne Farbe</span></label>
+    </div>
+    <div class="actions">
+      <button type="button" class="danger" id="remove-todo">Löschen</button>
+      <button class="primary" id="save-todo"></button>
+    </div>
   </form>
 </dialog>
 
