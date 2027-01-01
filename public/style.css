@@ -60,13 +60,14 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 #notes::placeholder { color: #6b5d1f; }
 
 /* When the calendars last loaded. Quiet, with a tap area that is larger than it looks. */
-.tools { flex: none; display: flex; align-items: center; margin: -.6rem 0 -.9rem; }
+.tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; margin: -.6rem 0 -.9rem; }
 .tools:not(:has(button:not([hidden]))) { display: none; }
 #refresh { min-height: 44px; padding: 0 .9rem; display: flex; align-items: center; gap: .45rem; border-radius: .75rem; color: #55616c; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #refresh svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
 #refresh.busy svg { animation: turn .8s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #refresh.busy svg { animation: none; opacity: .4; } }
+#update { margin-left: auto; min-height: 2.4rem; padding: 0 .9rem; border-radius: 1.2rem; background: #cfe3ff; font-weight: 600; white-space: nowrap; }
 #fullscreen { color: #55616c; }
 #fullscreen svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
 #fullscreen:not([hidden]) + #refresh::before { content: ''; width: 1px; height: 1.25rem; margin-right: .45rem; background: #c3cbd3; }
@@ -320,6 +321,8 @@ input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625r
   .dinner strong, .now .dinner strong { font-size: 1rem; }
   .month { grid-auto-rows: 2.75rem; }
   .notes { min-height: 14rem; }
+  /* The time is far down here, so this stays in view. */
+  #update { position: fixed; z-index: 5; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); translate: -50% 0; min-height: max(44px, 2.75rem); padding: 0 1.2rem; border-radius: 1.5rem; box-shadow: 0 .3rem 1rem rgb(23 33 43 / .22); }
 }
 /* Room for four name tags beside the "Aktuelle Woche" button. */
 @media (max-width: 1500px) and (min-width: 1151px) and (orientation: landscape) {
