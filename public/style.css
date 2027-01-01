@@ -55,49 +55,43 @@ aside .card:first-child { flex: 0 1 auto; display: flex; flex-direction: column;
 .month .now { background: #cfe3ff; color: #17212b; font-weight: 700; }
 .month .busy::after { background: #7a55c4; }
 .month .now.busy::after { background: #17212b; }
-.todos { background: #fff3bf; flex: 1 0 11.5rem; min-height: 0; padding-right: .5rem; padding-bottom: 0; display: flex; flex-direction: column; gap: .2rem; }
+/* Lighter than the blue of today. */
+.todos { background: #e6efff; flex: 1 0 11.5rem; min-height: 0; padding-right: .5rem; padding-bottom: 0; display: flex; flex-direction: column; gap: .2rem; }
 .todos-head { flex: none; height: 2.1rem; display: flex; align-items: center; justify-content: space-between; }
-#todos { flex: 1; min-height: 0; overflow-y: auto; padding: 0 .4rem .7rem 0; display: flex; flex-direction: column; gap: .35rem; scrollbar-width: none; }
+.todos h2 { font-size: 1.15rem; }
+#todos { flex: 1; min-height: 0; overflow-y: auto; padding: 0 .4rem .7rem 0; display: flex; flex-direction: column; scrollbar-width: none; }
 #todos > * { flex: none; }
-#todos > p, #todos > h3 { color: #5c5020; }
-#todos > h3 { margin: .4rem 0 -.1rem; font-size: max(13px, .9rem); font-weight: 800; }
-/* From new to four weeks old. */
-.todo { --paper: #fff; display: flex; flex-wrap: wrap; align-items: stretch; padding: 0 .5rem; border-radius: .7rem; background: var(--paper); }
-.todo.step-1 { --paper: #ffe894; }
-.todo.step-2 { --paper: #ffd06b; }
-.todo.step-3 { --paper: #ffb257; }
-.todo.someday { --paper: none; }
-.todo.done { --paper: #fffaf0; }
-.tick { flex: none; width: 1.95rem; min-height: max(44px, 2.9rem); display: grid; align-items: center; margin-left: -.5rem; padding-left: .55rem; box-sizing: content-box; }
-.tick span { width: 1.5rem; height: 1.5rem; display: grid; place-items: center; border: 2px solid #6b5d1f; border-radius: 50%; background: #fff; color: #fff; }
-.tick svg { width: .95rem; height: .95rem; stroke-width: 3.5; }
-.done .tick span { background: #3f7d4e; border-color: #3f7d4e; }
-.what { flex: 1; min-width: 0; padding: .3rem 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
-.what b { font-size: 1.05rem; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
-.what span { font-size: max(13px, .88rem); color: #4a3f14; }
-.near .what span, .ask .what span { font-weight: 700; }
-.late .what span { color: #8f1409; }
-.done .what b { text-decoration: line-through; }
-.done .what span { color: #5c5020; font-weight: 400; }
-.answers { width: 100%; padding-bottom: .5rem; display: flex; gap: .35rem; }
-.answers button { flex: 1 1 auto; min-height: max(40px, 2.6rem); padding: 0 .35rem; border-radius: .6rem; background: #fff; font-size: max(13px, .9rem); font-weight: 700; text-align: center; }
-.todo.gone { align-items: center; padding-right: 0; }
+#todos > p { padding: .4rem 0; color: #4b5762; }
+#todos > h2 { margin: .9rem 0 .3rem; }
+.todo { display: flex; }
+.tick { flex: none; width: 2rem; min-height: max(44px, 2.75rem); display: flex; align-items: center; }
+.tick span { flex: none; width: 1.4rem; height: 1.4rem; display: grid; place-items: center; border: 2px solid #1d4ed8; border-radius: 50%; background: #fff; color: #fff; }
+.tick svg { width: .9rem; height: .9rem; stroke-width: 3.5; }
+.done .tick span { background: #1d4ed8; }
+.what { flex: 1; min-width: 0; padding: .2rem 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
+.what b { font-size: 1.05rem; font-weight: 500; overflow-wrap: break-word; hyphens: auto; }
+.what span { font-size: max(13px, .85rem); color: #4b5762; }
+.near .what span { font-weight: 700; color: #8a4b00; }
+.late .what span { font-weight: 700; color: #b42318; }
+.done .what b { text-decoration: line-through; color: #4b5762; }
+.todo.gone { align-items: center; }
 .todo.gone p { flex: 1; font-size: max(13px, .9rem); overflow-wrap: break-word; }
-.todo.gone .plain { color: #1d4ed8; }
+.todo.gone .plain { padding-right: 0; color: #1d4ed8; }
 #todo-form { display: grid; gap: .5rem; }
 #todo-form > label { font-weight: 600; }
 #todo-text, #todo-due { width: 100%; height: 3.75rem; padding: 0 1.1rem; border: 1.5px solid #758391; border-radius: .9rem; margin-bottom: .75rem; }
 /* Safari makes a date field as small as its text, and centres it. */
 #todo-due { appearance: none; display: flex; align-items: center; }
 #todo-due::-webkit-date-and-time-value { text-align: left; }
-#todo-due::-webkit-calendar-picker-indicator { margin-left: auto; }
-#todo-kind { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: .75rem; }
-#todo-kind label { padding: .7rem 1rem; border-radius: .9rem; background: #f1f3f6; cursor: pointer; }
-#todo-kind label:has(:checked) { background: #e3ecff; box-shadow: inset 0 0 0 2px #1d4ed8; }
-#todo-kind label:has(:focus-visible) { outline: 3px solid #1d4ed8; outline-offset: 2px; }
-#todo-kind input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#todo-kind b, #todo-kind span { display: block; }
-#todo-kind span { font-size: .95rem; color: #44505c; }
+#todo-when { min-width: 0; margin: 0 0 .75rem; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+#todo-when legend { padding: 0 0 .5rem; font-weight: 600; }
+#todo-when label { position: relative; padding: .7rem 1rem; border-radius: .9rem; background: #f1f3f6; cursor: pointer; }
+#todo-when label:has(:checked) { background: #e3ecff; box-shadow: inset 0 0 0 2px #1d4ed8; }
+#todo-when label:has(:focus-visible) { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+/* Over the whole choice, so that the browser points there when nothing is chosen. */
+#todo-when input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#todo-when b, #todo-when span { display: block; }
+#todo-when span { font-size: .95rem; color: #44505c; }
 #todo .danger { margin: 0 auto 0 -1rem; }
 #todo .primary { margin-left: auto; min-height: max(44px, 3rem); padding: 0 1.4rem; border-radius: .9rem; }
 
