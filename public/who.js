@@ -1,5 +1,7 @@
 // One colour per person: for their name tag, their events and their days.
 export const COLOURS = ['#cfe3ff', '#ffd9a8', '#c9efd2', '#e6d8fb', '#ffd0dc', '#c5ecee', '#e2e6c4', '#e5cdb8'];
+// The same colours, stronger, for the border around a picture.
+export const RINGS = ['#9ac3fc', '#fcad2b', '#86d99e', '#cdaff6', '#fc9eb9', '#7cd4d9', '#c2c980', '#d8a77b'];
 // The planner has room for this many people and name tags.
 export const MAX_PEOPLE = 8;
 // A name tag for everyone together, so not a person who can be there on a day.

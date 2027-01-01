@@ -1,7 +1,7 @@
 import ICAL from './vendor/ical.js';
 import { assignPerson, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { iconFor } from './icons.js';
-import { COLOURS, FACES, isEveryone, MAX_PEOPLE } from './who.js';
+import { COLOURS, FACES, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
@@ -125,10 +125,7 @@ function render() {
   $('status').hidden = !messages.length;
   $('status').textContent = messages.join(' ');
 
-  // Today is wider than the other days, and its name has the colours of who is there.
-  const colours = coloursOf(now);
-  $('planner').style.setProperty('--today', colours[0]);
-  $('planner').style.setProperty('--today-all', `linear-gradient(90deg, ${colours[0]} ${colours[1]}%, ${colours[2]} ${colours[1]}% ${colours[3]}%, ${colours[4]} ${colours[3]}%)`);
+  // Today is wider than the other days.
   $('week').style.setProperty('--days', DAYS.map((_, i) => `minmax(0, ${monday + i === now ? 1.7 : 1}fr)`).join(' '));
   $('week').replaceChildren(...DAYS.map((day, i) => {
     const n = monday + i, dinner = dinners[dayKey(n)], isToday = n === now;
@@ -158,14 +155,6 @@ function render() {
 const thereOn = (n) => days[dayKey(n)] ?? normals.findLast((x) => x.since <= dayKey(n)).week[weekday(n)];
 // Daycare comes first in the day, whoever picks the kids up comes after it.
 const peopleOn = (n) => who.filter((w) => thereOn(n).includes(w.id)).sort((a, b) => isDaycare(b) - isDaycare(a));
-// Colours above the faces of today: colour, where it ends, colour, where that ends, colour.
-function coloursOf(n) {
-  const c = peopleOn(n).map(whoColour);
-  if (!c.length) return [NOBODY, 100, NOBODY, 100, NOBODY];
-  if (c.length === 3) return [c[0], 33.33, c[1], 66.67, c[2]];
-  return [c[0], c.length > 1 ? 50 : 100, c[1] ?? c[0], 100, c[1] ?? c[0]];
-}
-const NOBODY = '#cdeceb';
 function whoTile(n, day) {
   const list = peopleOn(n);
   const names = list.map((w) => w.name);
@@ -173,8 +162,9 @@ function whoTile(n, day) {
     class: list.length ? 'who' : 'who empty', 'data-count': list.length, onclick: () => openWho(n),
     'aria-label': `${day}: ${list.length > 1 && isDaycare(list[0]) ? `${names[0]}, danach ${names.slice(1).join(' und ')}` : names.join(' und ') || 'auswählen, wer da ist'}`
   }, ...(list.length ? list.map((w) => {
-    const node = el('span', { class: 'band' }, faceOf(w));
-    node.style.background = whoColour(w);
+    const node = faceOf(w);
+    node.style.setProperty('--c', whoColour(w));
+    node.style.setProperty('--ring', RINGS[w.colour % RINGS.length]);
     return node;
   }) : [el('span', { text: '+ Wer?' })]));
 }

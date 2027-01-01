@@ -25,7 +25,7 @@ Anyone with a secret address can read that calendar. Never put one in this repos
 - *Normale Woche ändern* under *Bearbeiten* sets who is there on each weekday. A change counts from the next day on. Today, past days and days that were set differently stay as they are. *Zurück zur normalen Woche* in a day's menu lets that day follow the normal week again.
 - Each name gets the first free colour, in this order: blue, orange, green, purple, pink, teal, olive, sand. Nobody else gets the same one.
 - Every event looks the same. Only the small circle with the person's initial has their colour.
-- Today's name has the colour of whoever is there, or a calm blue-green when nobody is chosen.
+- The pictures of a day overlap, each with a border in the person's colour. Today is wider and has a blue outline.
 - On a day with Kita and someone else, Kita comes first. All faces on a day have the same size.
 - With one shared calendar, start an event's title with a name to give it that person's colour: `Kids: swimming`. A name with nothing after the `=` is a person without a calendar of their own.
 - The list of dishes belongs to the family. A new dish typed in the dinner window joins it. The cross on a dish deletes it from the list, and days that already have it keep it. The cross shows when you point at a dish, or hold it on a touch screen.
