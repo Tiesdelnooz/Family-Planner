@@ -748,7 +748,7 @@ function listTodos() {
   $('late-count').hidden = !overdue;
   $('late-count').textContent = overdue;
   $('todos-tab').setAttribute('aria-label', overdue ? `To-dos, ${overdue} überfällig` : 'To-dos');
-  const row = ({ todo, age, near, late }, part) => {
+  const row = ({ todo, age, near, late }, part, canMove) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
@@ -756,11 +756,12 @@ function listTodos() {
     return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' '), ...(part && { 'data-id': todo.id, 'data-part': part }) },
       el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => tickTodo(todo) },
         el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
-      el('button', { class: 'what', ...(part && { 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown' }), onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })));
+      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })),
+      ...(canMove && !todo.done ? [el('button', { class: 'grip', 'aria-label': `${todo.text} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []));
   };
   const { className, parentElement } = document.activeElement, focused = parentElement?.closest('#todos [data-id]')?.dataset.id;
-  $('todos').replaceChildren(...(soon.length ? soon.map((t) => row(t, 'soon')) : [el('p', { text: 'Nichts zu tun' })]),
-    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map((t) => row(t, 'someday'))] : []),
+  $('todos').replaceChildren(...(soon.length ? soon.map((t) => row(t, 'soon', soon.length > 1)) : [el('p', { text: 'Nichts zu tun' })]),
+    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map((t) => row(t, 'someday', someday.length > 1))] : []),
     ...(done.length ? doneShown ? [
       el('div', { class: 'done-head' }, el('h2', { text: 'Erledigt' }), el('button', { class: 'plain', text: 'Ausblenden', onclick: () => showDone(0) })),
       ...done.slice(0, doneShown).map((t) => row(t)),
@@ -777,7 +778,7 @@ function showDone(count) {
   if (opens) $('todos').lastChild.scrollIntoView({ block: 'nearest' });
 }
 
-// A to-do can be dragged within its own part of the list. A finger holds it for a moment first, so that the list still scrolls.
+// A to-do can be dragged within its own part of the list. A finger takes it by its grip, or holds it for a moment first, so that the list still scrolls.
 let carried = null, wasHeld = false;
 const partOf = (row) => [...$('todos').querySelectorAll(`[data-part=${row.dataset.part}]`)];
 function stopCarrying() {
@@ -819,15 +820,15 @@ $('todos').addEventListener('pointerdown', (event) => {
   wasHeld = false;
   const row = event.target.closest('[data-part]:not(.done)'), rows = row && partOf(row);
   if (!row || event.button || rows.length < 2) return;
-  const isMouse = event.pointerType === 'mouse', { pointerId: id, clientX: x, clientY: y } = event;
-  carried = { id, isMouse, row, rows, from: rows.indexOf(row), to: rows.indexOf(row), x, y, startY: y, timer: isMouse ? 0 : setTimeout(liftTodo, 350) };
+  const isMouse = event.pointerType === 'mouse', atOnce = isMouse || event.target.closest('.grip'), { pointerId: id, clientX: x, clientY: y } = event;
+  carried = { id, isMouse, atOnce, row, rows, from: rows.indexOf(row), to: rows.indexOf(row), x, y, startY: y, timer: atOnce ? 0 : setTimeout(liftTodo, 350) };
 });
 $('todos').addEventListener('pointermove', (event) => {
   if (event.pointerId !== carried?.id) return;
   if (carried.lifted) { carried.y = event.clientY; return; }
   const moved = Math.hypot(event.clientX - carried.x, event.clientY - carried.startY);
-  if (carried.isMouse && moved >= 5) { carried.y = event.clientY; liftTodo(); }
-  else if (!carried.isMouse && moved > 8) stopCarrying(); // the finger scrolls
+  if (carried.atOnce && moved >= 5) { carried.y = event.clientY; liftTodo(); }
+  else if (!carried.atOnce && moved > 8) stopCarrying(); // the finger scrolls
 });
 for (const kind of ['pointerup', 'pointercancel']) $('todos').addEventListener(kind, (event) => {
   if (event.pointerId !== carried?.id) return;
@@ -844,7 +845,7 @@ $('todos').addEventListener('contextmenu', (event) => { if (carried && !carried.
 // Letting go of a to-do is not a tap on it.
 $('todos').addEventListener('click', (event) => { if (wasHeld && event.detail) event.stopPropagation(); }, true);
 $('todos').addEventListener('keydown', (event) => {
-  const by = event.altKey && { ArrowUp: -1, ArrowDown: 1 }[event.key], row = event.target.closest('[data-part]:not(.done)');
+  const by = { ArrowUp: -1, ArrowDown: 1 }[event.key], row = event.target.closest('.grip')?.parentElement;
   if (!by || !row || carried) return;
   event.preventDefault();
   const rows = partOf(row), from = rows.indexOf(row);
