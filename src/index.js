@@ -50,6 +50,11 @@ export class FamilyStore extends DurableObject {
     if (!this.sql.exec("SELECT 1 FROM pragma_table_info('who') WHERE name = 'profile'").toArray().length) {
       this.sql.exec('ALTER TABLE who ADD COLUMN profile INTEGER'); // the person's name tag, if they have one
     }
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'place'").toArray().length) {
+      this.sql.exec('ALTER TABLE profiles ADD COLUMN place INTEGER NOT NULL DEFAULT 0'); // in the list, smallest first
+      this.sql.exec('UPDATE profiles SET place = id');
+      for (const p of this.profiles().filter((p) => isBirthdays(p.name))) this.placeTag(p.id, true);
+    }
     const isNew = !this.has('who');
     if (isNew) {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
@@ -58,7 +63,10 @@ export class FamilyStore extends DurableObject {
     // The CALENDARS secret fills the name tags once. After that, only the settings menu changes them.
     const first = this.has('own_profiles') ? [] : parseCalendars(env.CALENDARS);
     if (first.length) {
-      first.forEach((p, i) => this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', p.name, p.url, i));
+      first.forEach((p, i) => {
+        const { id } = this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?) RETURNING id', p.name, p.url, i).one();
+        this.placeTag(id, isBirthdays(p.name));
+      });
       this.set('own_profiles');
     }
     if (!this.has('joined')) {
@@ -217,7 +225,17 @@ export class FamilyStore extends DurableObject {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
   }
   profiles() {
-    return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY id').toArray();
+    return this.sql.exec('SELECT id, name, url, colour, rev FROM profiles ORDER BY place, id').toArray();
+  }
+  placeTag(id, first) {
+    const { least, most } = this.sql.exec('SELECT MIN(place) AS least, MAX(place) AS most FROM profiles WHERE id <> ?', id).one();
+    this.sql.exec('UPDATE profiles SET place = ? WHERE id = ?', first ? (least ?? 1) - 1 : (most ?? 0) + 1, id);
+  }
+  // Name tags that aren't in the list, because another device just added them, come last.
+  orderProfiles(ids) {
+    const now = this.profiles().map((p) => p.id);
+    const order = [...new Set(ids.filter((id) => now.includes(id))), ...now.filter((id) => !ids.includes(id))];
+    this.ctx.storage.transactionSync(() => order.forEach((id, i) => this.sql.exec('UPDATE profiles SET place = ? WHERE id = ?', i, id)));
   }
   // Without their name tag, a person stays as someone without a calendar, so their days and photo aren't lost.
   changeProfile(action, id, name, url) {
@@ -237,7 +255,9 @@ export class FamilyStore extends DurableObject {
       const colour = isNew ? person?.colour ?? freeColour(this.everybody()) : old?.colour ?? 0;
       if (action === 'remove') this.sql.exec('DELETE FROM profiles WHERE id = ?', id);
       else if (action === 'edit') this.sql.exec('UPDATE profiles SET name = ?, url = ?, colour = ?, rev = rev + 1 WHERE id = ?', name, url ?? old.url, colour, id);
-      else this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?)', name, url ?? '', colour);
+      else id = this.sql.exec('INSERT INTO profiles (name, url, colour) VALUES (?, ?, ?) RETURNING id', name, url ?? '', colour).one().id;
+      // Birthdays start at the top, other new names at the end.
+      if (action === 'add' || (action === 'edit' && isBirthdays(name) && !isBirthdays(old.name))) this.placeTag(id, isBirthdays(name));
       if (!this.has('own_profiles')) this.set('own_profiles');
       this.joinPeople();
     });
@@ -362,6 +382,12 @@ async function api(request, env, path) {
     if (profile[2] && request.method === 'GET') return calendar((await store(env).profiles()).find((p) => p.id === id));
     if (!profile[2] && request.method === 'PUT') return changeProfile(request, env, 'edit', id);
     if (!profile[2] && request.method === 'DELETE') return changeProfile(request, env, 'remove', id);
+  }
+  if (route === 'PUT /api/profiles/order') {
+    const { ids } = await request.json();
+    if (!Array.isArray(ids) || ids.length > 100 || !ids.every(Number.isInteger)) return json({ error: 'invalid' }, 400);
+    await store(env).orderProfiles(ids);
+    return json({ ok: true });
   }
   if (route === 'POST /api/profiles') return changeProfile(request, env, 'add');
 
