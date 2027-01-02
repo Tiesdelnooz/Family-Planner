@@ -721,17 +721,20 @@ function addTodo(todo) {
 }
 function removeTodo(todo) {
   clearTimeout(removedTodo?.timer);
-  removedTodo = { todo, timer: setTimeout(() => { removedTodo = null; listTodos(); }, 8000) };
+  removedTodo = { todo, nth: todos.findIndex((t) => t.id === todo.id), timer: setTimeout(() => { removedTodo = null; listTodos(); }, 8000) };
   todos = todos.filter((t) => t.id !== todo.id);
   render();
   save('todo/' + todo.id, { gone: true });
 }
+// The deleted one is still shown in its place.
+const withRemoved = () => (removedTodo ? todos.filter((t) => t.id !== removedTodo.todo.id).toSpliced(removedTodo.nth, 0, { ...removedTodo.todo, gone: true }) : todos);
+const openIds = (list) => arrangeTodos(list, today(), justDone).open.map((t) => t.todo.id);
 function undoRemoveTodo() {
-  const { todo, timer } = removedTodo;
+  const { todo, timer } = removedTodo, order = openIds(withRemoved());
   clearTimeout(timer);
   removedTodo = null;
   addTodo(todo);
-  if (todo.place != null && !todo.done) orderTodos(Object.values(arrangeTodos(todos, today(), justDone)).find((list) => list.some((t) => t.todo.id === todo.id)).map((t) => t.todo.id));
+  if (!todo.done && (todo.place != null || openIds(todos).join() !== order.join())) orderTodos(order);
 }
 function orderTodos(ids) {
   todos = todos.map((t) => (ids.includes(t.id) ? { ...t, place: ids.indexOf(t.id) } : t));
@@ -742,33 +745,33 @@ function listTodos() {
   if (carried?.lifted) return; // drawn when it is put down
   stopCarrying();
   const now = today();
-  const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
-  const { soon, someday, done } = arrangeTodos(shown, now, justDone);
-  const overdue = soon.filter((t) => t.late && !t.todo.done && !t.todo.gone).length;
+  const { open, done } = arrangeTodos(withRemoved(), now, justDone);
+  const overdue = open.filter((t) => t.late && !t.todo.done && !t.todo.gone).length;
   $('late-count').hidden = !overdue;
   $('late-count').textContent = overdue;
   $('todos-tab').setAttribute('aria-label', overdue ? `To-dos, ${overdue} überfällig` : 'To-dos');
-  const row = ({ todo, age, near, late }, part, canMove) => {
+  const row = ({ todo, near, late }, isOpen) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
-    const meta = todo.done ? doneText(todo.done, now) : todo.due ? dueText(todo.due, now) : todo.someday ? ageText(age) : 'noch ohne Datum';
-    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' '), ...(part && { 'data-id': todo.id, 'data-part': part }) },
+    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' '), ...(isOpen && { 'data-id': todo.id }) },
       el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => tickTodo(todo) },
         el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
-      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })),
-      ...(canMove && !todo.done ? [el('button', { class: 'grip', 'aria-label': `${todo.text} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []));
+      el('div', { class: 'what' },
+        el('button', { class: 'text', text: todo.text, onclick: () => openTodo(todo) }),
+        todo.done ? el('span', { text: doneText(todo.done, now) })
+          : el('button', { class: todo.due ? 'when' : 'when none', text: todo.due ? dueText(todo.due, now) : 'Bis wann?', 'aria-label': `${todo.text}: ${todo.due ? dueText(todo.due, now) + ', Datum ändern' : 'Bis wann?'}`, onclick: () => openDue(todo) })),
+      ...(isOpen && open.length > 1 && !todo.done ? [el('button', { class: 'grip', 'aria-label': `${todo.text} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []));
   };
-  const { className, parentElement } = document.activeElement, focused = parentElement?.closest('#todos [data-id]')?.dataset.id;
-  $('todos').replaceChildren(...(soon.length ? soon.map((t) => row(t, 'soon', soon.length > 1)) : [el('p', { text: 'Nichts zu tun' })]),
-    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map((t) => row(t, 'someday', someday.length > 1))] : []),
+  const { classList, parentElement } = document.activeElement, focused = parentElement?.closest('#todos [data-id]')?.dataset.id;
+  $('todos').replaceChildren(...(open.length ? open.map((t) => row(t, true)) : [el('p', { text: 'Nichts zu tun' })]),
     ...(done.length ? doneShown ? [
       el('div', { class: 'done-head' }, el('h2', { text: 'Erledigt' }), el('button', { class: 'plain', text: 'Ausblenden', onclick: () => showDone(0) })),
       ...done.slice(0, doneShown).map((t) => row(t)),
       ...(done.length > doneShown ? [el('button', { class: 'plain', text: `Alle ${done.length} anzeigen`, onclick: () => showDone(Infinity) })] : [])
     ] : [el('button', { class: 'plain', text: `Letzte ${done.length > 1 ? Math.min(done.length, FEW_DONE) + ' ' : ''}erledigte anzeigen`, onclick: () => showDone(FEW_DONE) })] : []));
   // The list is drawn anew, so the keyboard goes back to where it was.
-  if (focused) $('todos').querySelector(`[data-id="${focused}"] .${className}`)?.focus({ preventScroll: true });
+  if (focused) $('todos').querySelector(`[data-id="${focused}"] .${classList[0]}`)?.focus({ preventScroll: true });
 }
 const FEW_DONE = 5;
 function showDone(count) {
@@ -778,9 +781,9 @@ function showDone(count) {
   if (opens) $('todos').lastChild.scrollIntoView({ block: 'nearest' });
 }
 
-// A to-do can be dragged within its own part of the list. A finger takes it by its grip, or holds it for a moment first, so that the list still scrolls.
+// A to-do can be dragged to another place among the open ones. A finger takes it by its grip, or holds it for a moment first, so that the list still scrolls.
 let carried = null, wasHeld = false;
-const partOf = (row) => [...$('todos').querySelectorAll(`[data-part=${row.dataset.part}]`)];
+const openRows = () => [...$('todos').querySelectorAll('[data-id]')];
 function stopCarrying() {
   clearTimeout(carried?.timer);
   cancelAnimationFrame(carried?.frame);
@@ -801,7 +804,7 @@ function followTodo() {
   const { row, rows, from, spots, scroller, scrolled, startY, y } = carried, own = spots[from];
   const least = spots[0].top - own.top, most = spots.at(-1).bottom - own.bottom;
   const wanted = y - startY + scroller.scrollTop - scrolled, way = Math.max(least, Math.min(most, wanted));
-  // Near the edge, the list moves along, as far as its part goes.
+  // Near the edge, the list moves along, as far as the open ones go.
   const box = scroller === $('todos') ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight - $('tabs').offsetHeight };
   if (y > box.bottom - 50 && wanted < most) scroller.scrollTop += 6;
   if (y < box.top + 50 && wanted > least) scroller.scrollTop -= 6;
@@ -818,7 +821,7 @@ function moveTodo(rows, from, to) {
 $('todos').addEventListener('pointerdown', (event) => {
   if (carried) return;
   wasHeld = false;
-  const row = event.target.closest('[data-part]:not(.done)'), rows = row && partOf(row);
+  const row = event.target.closest('[data-id]:not(.done)'), rows = openRows();
   if (!row || event.button || rows.length < 2) return;
   const isMouse = event.pointerType === 'mouse', atOnce = isMouse || event.target.closest('.grip'), { pointerId: id, clientX: x, clientY: y } = event;
   carried = { id, isMouse, atOnce, row, rows, from: rows.indexOf(row), to: rows.indexOf(row), x, y, startY: y, timer: atOnce ? 0 : setTimeout(liftTodo, 350) };
@@ -848,43 +851,67 @@ $('todos').addEventListener('keydown', (event) => {
   const by = { ArrowUp: -1, ArrowDown: 1 }[event.key], row = event.target.closest('.grip')?.parentElement;
   if (!by || !row || carried) return;
   event.preventDefault();
-  const rows = partOf(row), from = rows.indexOf(row);
+  const rows = openRows(), from = rows.indexOf(row);
   if (!rows[from + by]) return;
   moveTodo(rows, from, from + by);
 });
 
-let openedTodo = null; // null for a new one
+// A new to-do is only a line of text. The line stays open for the next one, and the deadline can be added in the list.
+const cleanText = (field) => $(field).value.trim().replace(/\s+/g, ' ');
+let closing;
+function startTodo() {
+  clearTimeout(closing);
+  $('new-todo').hidden = false;
+  $('new-text').focus();
+  showTop();
+}
+function showTop() {
+  $('todos').scrollTop = 0;
+  if (tab === 'todos') scrollTo(0, 0);
+}
+function saveNewTodo() {
+  const text = cleanText('new-text');
+  $('new-text').value = '';
+  if (!text) return;
+  addTodo({ id: crypto.randomUUID(), text, since: dayKey(today()), due: null, someday: false, done: null });
+  showTop();
+}
+function closeNewTodo() {
+  clearTimeout(closing);
+  $('new-todo').hidden = true;
+  $('new-text').value = '';
+}
+
+let openedTodo = null;
 function openTodo(todo) {
   openedTodo = todo;
-  $('todo-title').textContent = todo ? 'Aufgabe ändern' : 'Neue Aufgabe';
-  $('todo-line').textContent = todo ? `Auf der Liste ${ageText(today() - dayNumber(todo.since))}` : 'Für alle sichtbar';
-  $('todo-text').value = todo?.text ?? '';
-  const ends = weekEnds(today());
-  $('this-week').textContent = `bis ${dateText(ends[0])}`;
-  $('next-week-end').textContent = `bis ${dateText(ends[1])}`;
-  // One from before every to-do needed a deadline has nothing chosen yet.
-  const when = !todo ? 'this' : todo.due ? ['this', 'next'][ends.indexOf(todo.due)] ?? 'date' : todo.someday ? 'someday' : '';
-  for (const choice of $('todo-form').elements.when) choice.checked = choice.value === when;
-  $('todo-due').value = when === 'date' ? todo.due : '';
-  showTodoDate();
-  $('remove-todo').hidden = !todo;
-  $('save-todo').textContent = todo ? 'Speichern' : 'Hinzufügen';
-  $('todo').style.marginTop = '';
-  openWindow($('todo'), todo ? undefined : $('todo-text'));
-  // Keeps its place when the date field shows.
-  $('todo').style.marginTop = $('todo').getBoundingClientRect().top + 'px';
-}
-function showTodoDate() {
-  $('todo-due').hidden = $('todo-due').disabled = $('todo-form').elements.when.value !== 'date';
+  $('todo-line').textContent = `Auf der Liste ${ageText(today() - dayNumber(todo.since))}`;
+  $('todo-text').value = todo.text;
+  openWindow($('todo'));
 }
 function saveTodo() {
-  const text = $('todo-text').value.trim().replace(/\s+/g, ' '), when = $('todo-form').elements.when.value, [thisWeek, nextWeek] = weekEnds(today());
+  const text = cleanText('todo-text');
   if (!text) return;
   $('todo').close();
-  const todo = { text, due: { this: thisWeek, next: nextWeek, date: $('todo-due').value }[when] ?? null, someday: when === 'someday' };
-  if (!openedTodo) return addTodo({ id: crypto.randomUUID(), since: dayKey(today()), done: null, ...todo });
-  const change = Object.fromEntries(Object.entries(todo).filter(([name, value]) => value !== openedTodo[name]));
-  if (Object.keys(change).length) changeTodo(openedTodo, change);
+  if (text !== openedTodo.text) changeTodo(openedTodo, { text });
+}
+function openDue(todo) {
+  openedTodo = todo;
+  const ends = weekEnds(today()), now = todo.due ? ['this', 'next'][ends.indexOf(todo.due)] ?? 'date' : '';
+  $('due-line').textContent = todo.text;
+  $('this-week').textContent = `bis ${dateText(ends[0])}`;
+  $('next-week-end').textContent = `bis ${dateText(ends[1])}`;
+  for (const choice of $('due-choices').children) {
+    choice.setAttribute('aria-pressed', String(choice.dataset.due === now));
+    choice.hidden = choice.dataset.due === 'none' && !todo.due;
+  }
+  $('due-date').value = now === 'date' ? todo.due : '';
+  $('due-form').hidden = now !== 'date';
+  openWindow($('due'));
+}
+function saveDue(due) {
+  $('due').close();
+  if (due !== openedTodo.due) changeTodo(openedTodo, { due, someday: false });
 }
 
 $('login').addEventListener('submit', async (event) => {
@@ -988,7 +1015,7 @@ $('dishes').addEventListener('contextmenu', (event) => { if (heldDish) event.pre
 // Keeps the window above the keyboard of a phone.
 const aboveKeyboard = () => {
   const { height, offsetTop } = window.visualViewport;
-  for (const id of ['dinner', 'who', 'todo']) {
+  for (const id of ['dinner', 'who', 'todo', 'new-todo']) {
     $(id).style.setProperty('--visible', height + 'px');
     $(id).style.setProperty('--keyboard', Math.max(0, innerHeight - height - offsetTop) + 'px');
   }
@@ -1014,14 +1041,29 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) leftAt = Date.now();
   else if (tab !== 'week' && Date.now() - leftAt > 10 * 60_000 && !document.querySelector('dialog[open]')) showTab('week');
 });
-$('add-todo').addEventListener('click', () => openTodo(null));
+$('add-todo').addEventListener('click', startTodo);
 $('remove-todo').addEventListener('click', () => { $('todo').close(); removeTodo(openedTodo); });
-$('todo-when').addEventListener('change', (event) => {
-  showTodoDate();
-  if (event.target.value !== 'date') return;
-  $('todo-due').focus();
-  try { $('todo-due').showPicker(); } catch { /* an older browser, a tap on the field opens it */ }
+$('new-todo').addEventListener('submit', (event) => { event.preventDefault(); saveNewTodo(); });
+// The button must not take the focus, or the keyboard of a phone would close.
+$('new-todo').addEventListener('pointerdown', (event) => { if (event.target.closest('button')) event.preventDefault(); });
+$('new-todo').addEventListener('mousedown', (event) => { if (event.target.closest('button')) event.preventDefault(); });
+$('new-text').addEventListener('keydown', (event) => { if (event.key === 'Escape') closeNewTodo(); });
+$('new-text').addEventListener('blur', () => {
+  // Another app or window is in front for a moment.
+  if (document.activeElement === $('new-text')) return;
+  // What was typed is kept. Waits a moment, so that the tap that ended the typing still finds what it was on.
+  closing = setTimeout(() => { if ($('new-todo').hidden) return; saveNewTodo(); closeNewTodo(); }, 250);
 });
+$('due-choices').addEventListener('click', (event) => {
+  const choice = event.target.closest('button')?.dataset.due, [thisWeek, nextWeek] = weekEnds(today());
+  if (!choice) return;
+  if (choice !== 'date') return saveDue({ this: thisWeek, next: nextWeek, none: null }[choice]);
+  for (const other of $('due-choices').children) other.setAttribute('aria-pressed', String(other.dataset.due === 'date'));
+  $('due-form').hidden = false;
+  $('due-date').focus();
+  try { $('due-date').showPicker(); } catch { /* an older browser, a tap on the field opens it */ }
+});
+$('due-form').addEventListener('submit', (event) => { event.preventDefault(); saveDue($('due-date').value); });
 $('todo-form').addEventListener('submit', (event) => { event.preventDefault(); saveTodo(); });
 const weekAt = (by) => selected + 7 * by;
 const monthAt = (by) => firstOf(date(selected).getUTCFullYear(), monthOf(selected) + by);

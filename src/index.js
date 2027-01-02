@@ -65,6 +65,11 @@ export class FamilyStore extends DurableObject {
     if (!this.sql.exec("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'place'").toArray().length) {
       this.sql.exec('ALTER TABLE todos ADD COLUMN place INTEGER'); // where someone dragged it, smallest first
     }
+    // The to-dos used to have two parts, each with its own order. Now they are one list, which starts with the order of the first part.
+    if (!this.has('one_list')) {
+      this.sql.exec('UPDATE todos SET place = place + 1000 WHERE someday = 1 AND due IS NULL');
+      this.set('one_list');
+    }
     const isNew = !this.has('who');
     if (isNew) {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");

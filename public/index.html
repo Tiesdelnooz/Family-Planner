@@ -55,9 +55,13 @@
     </section>
     <section class="card todos" aria-label="Aufgaben">
       <div class="todos-head">
-        <h2 id="todos-title">Bald</h2>
+        <h2 id="todos-title">To-dos</h2>
         <button id="add-todo" class="arrow" aria-label="Aufgabe hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>
+      <form id="new-todo" hidden>
+        <input id="new-text" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="Neue Aufgabe" placeholder="Was ist zu tun?">
+        <button class="primary" aria-label="Hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </form>
       <div id="todos"></div>
     </section>
     <div class="tools">
@@ -123,22 +127,27 @@
 </dialog>
 
 <dialog id="todo" class="sheet" aria-labelledby="todo-title">
-  <div class="top"><div><h2 id="todo-title"></h2><p id="todo-line"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
+  <div class="top"><div><h2 id="todo-title">Aufgabe ändern</h2><p id="todo-line"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
   <form id="todo-form">
-    <label for="todo-text">Was ist zu tun?</label>
-    <input id="todo-text" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="Zum Beispiel: Pakete zur Post" required>
-    <fieldset id="todo-when">
-      <legend>Bis wann?</legend>
-      <label><input type="radio" name="when" value="this" required><b>Diese Woche</b><span id="this-week"></span></label>
-      <label><input type="radio" name="when" value="next"><b>Spätestens nächste Woche</b><span id="next-week-end"></span></label>
-      <label><input type="radio" name="when" value="date"><b>Datum wählen</b><span>Ein bestimmter Tag</span></label>
-      <label><input type="radio" name="when" value="someday"><b>Irgendwann</b><span>Ohne Datum</span></label>
-    </fieldset>
-    <input id="todo-due" type="date" aria-label="Datum" required>
+    <input id="todo-text" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="Was ist zu tun?" required>
     <div class="actions">
       <button type="button" class="danger" id="remove-todo">Löschen</button>
-      <button class="primary" id="save-todo"></button>
+      <button class="primary">Speichern</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="due" class="sheet" aria-labelledby="due-title">
+  <div class="top"><div><h2 id="due-title">Bis wann?</h2><p id="due-line"></p></div><button class="round" data-close aria-label="Schließen"></button></div>
+  <div id="due-choices">
+    <button data-due="this"><b>Diese Woche</b><span id="this-week"></span></button>
+    <button data-due="next"><b>Spätestens nächste Woche</b><span id="next-week-end"></span></button>
+    <button data-due="date"><b>Datum wählen</b><span>Ein bestimmter Tag</span></button>
+    <button data-due="none"><b>Ohne Datum</b><span>Kein Termin</span></button>
+  </div>
+  <form id="due-form">
+    <input id="due-date" type="date" aria-label="Datum" required>
+    <button class="primary">Speichern</button>
   </form>
 </dialog>
 
