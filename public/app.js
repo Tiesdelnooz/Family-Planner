@@ -2,6 +2,7 @@ import ICAL from './vendor/ical.js';
 import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
+import { burst, confetti } from './confetti.js';
 import { ageText, arrangeTodos, dateText, doneText, dueText, weekEnds } from './todos.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
@@ -697,6 +698,9 @@ function setDinner(name) {
 // The to-dos that the family shares. Only a deadline gives one a colour: soon or passed.
 let removedTodo = null; // just deleted, and can still come back
 const justDone = new Set(); // these stay in their place for a moment, in case the tap was a mistake
+let folding = 0, takenBack = null, cheer = null; // cheer: the last open one was just done
+let drawnRows = new Map(); // rows stay as they are until something in them changes, so that nothing interrupts an animation
+const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let doneShown = 0; // how many of the done ones are in view
 function changeTodo(todo, change) {
   // The server does the same.
@@ -705,13 +709,38 @@ function changeTodo(todo, change) {
   render();
   save('todo/' + todo.id, change);
 }
-function tickTodo(todo) {
-  if (todo.done) justDone.delete(todo.id);
-  else {
-    justDone.add(todo.id);
-    setTimeout(() => { justDone.delete(todo.id); listTodos(); }, 5000);
+function tickTodo(todo, tick) {
+  const isDone = !todo.done, isLast = isDone && !todos.some((t) => !t.done && t.id !== todo.id);
+  const { left, top, width, height } = tick.getBoundingClientRect();
+  if (isDone) justDone.add(todo.id); else justDone.delete(todo.id);
+  takenBack = isDone ? null : todo.id;
+  if (isLast) cheer = Object.assign(el('p', { class: 'cheer', role: 'status' }, el('span', {}, icon(CHECK)), 'Alles erledigt!'), { day: today() });
+  changeTodo(todo, { done: isDone ? dayKey(today()) : null });
+  takenBack = null;
+  // Each tick starts the wait again, so the list stays put while someone is still ticking.
+  clearTimeout(folding);
+  folding = setTimeout(foldDone, 2500);
+  if (!isDone || isStill()) return;
+  if (isLast) {
+    const box = document.querySelector('.todos').getBoundingClientRect(), low = Math.min(box.bottom, innerHeight - $('tabs').offsetHeight);
+    confetti({ left: box.left, right: box.right, bottom: low, height: low - Math.max(0, box.top) });
+  } else if (todo.due && dayNumber(todo.due) < today()) burst(left + width / 2, top + height / 2);
+}
+// What was just done folds away, and the rest of the list slides up.
+function foldDone() {
+  if (carried) { folding = setTimeout(foldDone, 500); return; }
+  const ids = [...justDone], rows = openRows().filter((r) => ids.includes(r.dataset.id));
+  if (!rows.length || isStill()) return dropDone(ids);
+  for (const row of rows) {
+    row.classList.add('folding');
+    row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 80, fill: 'forwards' });
+    row.animate([{ height: `${row.offsetHeight}px` }, { height: '0px' }], { duration: 170, delay: 45, easing: 'cubic-bezier(.3, 0, .1, 1)', fill: 'forwards' });
   }
-  changeTodo(todo, { done: todo.done ? null : dayKey(today()) });
+  setTimeout(() => dropDone(ids), 215);
+}
+function dropDone(ids) {
+  for (const id of ids) justDone.delete(id);
+  listTodos();
 }
 function addTodo(todo) {
   todos = [...todos, todo];
@@ -750,27 +779,38 @@ function listTodos() {
   $('late-count').hidden = !overdue;
   $('late-count').textContent = overdue;
   $('todos-tab').setAttribute('aria-label', overdue ? `To-dos, ${overdue} überfällig` : 'To-dos');
-  const row = ({ todo, near, late }, isOpen) => {
+  if (cheer && (cheer.day !== now || open.some((t) => !t.todo.done && !t.todo.gone))) cheer = null;
+  const rows = new Map();
+  const row = (t, isOpen) => {
+    const key = JSON.stringify([t.todo.id, { ...t.todo, doneAt: null }, t.near, t.late, isOpen, open.length > 1, now]);
+    rows.set(key, drawnRows.get(key) ?? newRow(t, isOpen));
+    return rows.get(key);
+  };
+  const newRow = ({ todo, near, late }, isOpen) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
-    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' '), ...(isOpen && { 'data-id': todo.id }) },
-      el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => tickTodo(todo) },
+    const isJustDone = todo.done && isOpen;
+    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near', isJustDone && 'just-done', isJustDone && late && 'was-late', todo.id === takenBack && 'taken-back'].filter(Boolean).join(' '), ...(isOpen && { 'data-id': todo.id }) },
+      el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: (event) => tickTodo(todo, event.currentTarget.firstChild) },
         el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
       el('div', { class: 'what' },
-        el('button', { class: 'text', text: todo.text, onclick: () => openTodo(todo) }),
+        el('button', { class: 'text', onclick: () => openTodo(todo) }, el('span', { text: todo.text })),
         todo.done ? el('span', { text: doneText(todo.done, now) })
           : el('button', { class: todo.due ? 'when' : 'when none', text: todo.due ? dueText(todo.due, now) : 'Bis wann?', 'aria-label': `${todo.text}: ${todo.due ? dueText(todo.due, now) + ', Datum ändern' : 'Bis wann?'}`, onclick: () => openDue(todo) })),
       ...(isOpen && open.length > 1 && !todo.done ? [el('button', { class: 'grip', 'aria-label': `${todo.text} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []));
   };
   const { classList, parentElement } = document.activeElement, focused = parentElement?.closest('#todos [data-id]')?.dataset.id;
-  $('todos').replaceChildren(...(open.length ? open.map((t) => row(t, true)) : [el('p', { text: 'Nichts zu tun' })]),
+  const list = [...open.map((t) => row(t, true)), ...(cheer ? [cheer] : open.length ? [] : [el('p', { text: 'Nichts zu tun' })]),
     ...(done.length ? doneShown ? [
       el('div', { class: 'done-head' }, el('h2', { text: 'Erledigt' }), el('button', { class: 'plain', text: 'Ausblenden', onclick: () => showDone(0) })),
       ...done.slice(0, doneShown).map((t) => row(t)),
       ...(done.length > doneShown ? [el('button', { class: 'plain', text: `Alle ${done.length} anzeigen`, onclick: () => showDone(Infinity) })] : [])
-    ] : [el('button', { class: 'plain', text: `Letzte ${done.length > 1 ? Math.min(done.length, FEW_DONE) + ' ' : ''}erledigte anzeigen`, onclick: () => showDone(FEW_DONE) })] : []));
-  // The list is drawn anew, so the keyboard goes back to where it was.
+    ] : [el('button', { class: 'plain', text: `Letzte ${done.length > 1 ? Math.min(done.length, FEW_DONE) + ' ' : ''}erledigte anzeigen`, onclick: () => showDone(FEW_DONE) })] : [])];
+  drawnRows = rows;
+  for (const old of [...$('todos').children]) if (!list.includes(old)) old.remove();
+  list.forEach((node, i) => { if ($('todos').children[i] !== node) $('todos').insertBefore(node, $('todos').children[i] ?? null); });
+  // A row can be drawn anew, so the keyboard goes back to where it was.
   if (focused) $('todos').querySelector(`[data-id="${focused}"] .${classList[0]}`)?.focus({ preventScroll: true });
 }
 const FEW_DONE = 5;
@@ -839,6 +879,7 @@ for (const kind of ['pointerup', 'pointercancel']) $('todos').addEventListener(k
   stopCarrying();
   if (!lifted) return;
   $('todos').classList.remove('dragging');
+  for (const row of rows) { row.classList.remove('held'); row.style.translate = ''; }
   if (kind === 'pointerup' && from !== to) moveTodo(rows, from, to);
   else listTodos();
 });
