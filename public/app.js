@@ -3,6 +3,7 @@ import { VERSION } from './vendor/version.js';
 import { assignPerson, birthday, dayKey, dayNumber, expandCalendar } from './calendar.js';
 import { CAKE, iconFor } from './icons.js';
 import { burst, confetti } from './confetti.js';
+import { LATEST, NEWS, newsSince } from './news.js';
 import { ageText, arrangeTodos, dateText, doneText, dueText, weekEnds } from './todos.js';
 import { COLOURS, FACES, isBirthdays, isEveryone, MAX_PEOPLE, RINGS } from './who.js';
 
@@ -10,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const CACHE = 'family-planner-last-seen';
+const NEWS_SEEN = 'family-planner-news-seen';
 
 let config = { people: [], timeZone: 'Europe/Amsterdam' };
 let events = {};          // day -> events
@@ -324,6 +326,38 @@ $('update').addEventListener('click', async () => {
   else $('update').disabled = false;
 });
 
+// What is new, once after a tap on "Update", and all versions from the settings.
+let newsChecked = false;
+function showNewsOnce() {
+  if (newsChecked) return;
+  newsChecked = true;
+  try {
+    // A device from before there was news has not seen version 6. A new device has nothing to catch up on.
+    const seen = Number(localStorage.getItem(NEWS_SEEN) ?? (knownDevice ? 5 : LATEST));
+    const isReload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    // Opened in another way: nobody asked for news, so it waits for the next update.
+    const news = isReload && !document.querySelector('dialog[open]') ? newsSince(seen) : [];
+    localStorage.setItem(NEWS_SEEN, news.length ? LATEST : seen);
+    if (news.length) openNews(news);
+  } catch { /* storage can be off */ }
+}
+function openNews(news) {
+  const all = news === NEWS;
+  $('news-title').textContent = all ? 'Alle Versionen' : 'Was ist neu?';
+  $('news-foot').hidden = all;
+  $('news-list').replaceChildren(...news.map((n) => {
+    const d = date(dayNumber(n.date));
+    return el('section', {},
+      el('h3', {}, `Version ${n.version}`, el('span', { text: `${d.getUTCDate()}. ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` })),
+      el('ul', {}, ...n.items.map((text) => el('li', { text: text.replaceAll('To-do', 'To-\u2060do') }))));
+  }));
+  if (!$('news').open) openWindow($('news'));
+  $('news-list').scrollTop = 0;
+}
+$('all-news').addEventListener('click', () => { openNews(NEWS); $('news').focus(); });
+$('open-news').addEventListener('click', () => { $('settings').close(); openNews(NEWS); });
+$('version').textContent = `Version ${LATEST}`;
+
 let saving = 0, pending = 0;
 let lastSave = Promise.resolve();
 async function refreshState() {
@@ -354,6 +388,7 @@ async function refresh(calendarsToo) {
     lastToday ??= today();
     show('planner');
     render();
+    showNewsOnce();
     if (calendarsToo) await refreshCalendars();
     remember();
   } catch (error) {
@@ -1243,9 +1278,11 @@ document.addEventListener('focusin', (event) => {
   if ('standalone' in navigator && isFullscreen() && event.target.matches('textarea, input:not([type=checkbox], [type=range], [type=file])')) leaveFullscreen();
 });
 
+let knownDevice = false;
 try {
   const seen = JSON.parse(localStorage.getItem(CACHE));
   if (seen) {
+    knownDevice = true;
     ({ config, events, dinners, dishes = [], days = {}, who = who, normals = normals, refreshed = null, todos = [] } = seen);
     selected = lastToday = today();
     show('planner');
