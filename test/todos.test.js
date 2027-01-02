@@ -19,26 +19,24 @@ test('ages and dates are written in words', () => {
   assert.equal(dueText('2027-01-10', dayNumber('2027-01-04')), 'Diese Woche'); // on the next Monday
 });
 
-test('deadlines go by date, someday goes by age', () => {
-  const { soon, someday } = arrangeTodos([
-    todo('old without a date', '2026-11-01'), todo('far', '2026-12-20', { due: '2027-02-01' }), todo('tomorrow', '2027-01-01', { due: '2027-01-02' }),
-    todo('late', '2026-12-30', { due: '2026-12-31' }), todo('new without a date', '2026-12-30'),
+test('what has no deadline yet is at the top, then it goes by date', () => {
+  const { open } = arrangeTodos([
+    todo('old', '2026-11-01'), todo('far', '2026-12-20', { due: '2027-02-01' }), todo('tomorrow', '2027-01-01', { due: '2027-01-02' }),
+    todo('late', '2026-12-30', { due: '2026-12-31' }), todo('new', '2027-01-01'), todo('newer', '2027-01-01'),
     todo('insurance', '2026-12-01', { someday: true }), todo('holiday', '2026-06-01', { someday: true }), todo('someday with a date', '2026-12-01', { someday: true, due: '2027-01-05' })
   ], now);
-  assert.deepEqual(names(soon), ['late', 'tomorrow', 'someday with a date', 'far', 'old without a date', 'new without a date']);
-  assert.deepEqual(names(someday), ['holiday', 'insurance']);
-  assert.deepEqual(names(soon.filter((t) => t.late)), ['late']);
-  assert.deepEqual(names(soon.filter((t) => t.near)), ['tomorrow']);
+  assert.deepEqual(names(open), ['newer', 'new', 'old', 'late', 'tomorrow', 'someday with a date', 'far', 'holiday', 'insurance']);
+  assert.deepEqual(names(open.filter((t) => t.late)), ['late']);
+  assert.deepEqual(names(open.filter((t) => t.near)), ['tomorrow']);
 });
 
-test('dragged to-dos keep their order, others join them by date', () => {
-  const { soon, someday } = arrangeTodos([
+test('dragged to-dos keep their order, others join them', () => {
+  const dragged = [
     todo('c', '2026-12-30', { due: '2027-01-20', place: 0 }), todo('a', '2026-12-30', { due: '2027-01-03', place: 1 }), todo('b', '2026-12-30', { due: '2027-01-10', place: 2 }),
-    todo('new', '2027-01-01', { due: '2027-01-05' }), todo('last', '2027-01-01', { due: '2027-02-01' }),
-    todo('young', '2026-12-30', { someday: true, place: 0 }), todo('old', '2026-06-01', { someday: true, place: 1 }), todo('newest', '2027-01-01', { someday: true })
-  ], now);
-  assert.deepEqual(names(soon), ['new', 'c', 'a', 'b', 'last']);
-  assert.deepEqual(names(someday), ['young', 'old', 'newest']);
+    todo('dated', '2027-01-01', { due: '2027-01-05' }), todo('last', '2027-01-01', { due: '2027-02-01' }), todo('someday', '2026-12-30', { someday: true, place: 1000 })
+  ];
+  assert.deepEqual(names(arrangeTodos(dragged, now).open), ['dated', 'c', 'a', 'b', 'last', 'someday']);
+  assert.deepEqual(names(arrangeTodos([...dragged, todo('new', '2027-01-01'), todo('newer', '2027-01-01')], now).open).slice(0, 3), ['newer', 'new', 'dated']);
 });
 
 test('a week ends on Sunday', () => {
@@ -49,10 +47,10 @@ test('a week ends on Sunday', () => {
 
 test('done to-dos are apart, the last one first', () => {
   const list = [todo('first', '2026-12-30', { done: '2026-12-31', doneAt: 1 }), todo('open', '2026-12-30'), todo('last', '2026-12-30', { done: '2027-01-01', doneAt: 3 }), todo('second', '2026-12-30', { done: '2027-01-01', doneAt: 2 })];
-  const { soon, done } = arrangeTodos(list, now);
-  assert.deepEqual([names(soon), names(done)], [['open'], ['last', 'second', 'first']]);
+  const { open, done } = arrangeTodos(list, now);
+  assert.deepEqual([names(open), names(done)], [['open'], ['last', 'second', 'first']]);
   const justNow = arrangeTodos(list, now, new Set(['last']));
-  assert.deepEqual([names(justNow.soon), names(justNow.done)], [['open', 'last'], ['second', 'first']]);
+  assert.deepEqual([names(justNow.open), names(justNow.done)], [['last', 'open'], ['second', 'first']]);
   assert.equal(arrangeTodos(Array.from({ length: 21 }, (_, i) => todo('t' + i, '2026-12-30', { done: '2027-01-01', doneAt: i })), now).done.at(-1).todo.text, 't1');
   assert.deepEqual(['2027-01-01', '2026-12-31', '2026-12-30'].map((d) => doneText(d, now)), ['Heute erledigt', 'Gestern erledigt', 'Am Mi, 30.\u00a0Dez erledigt']);
 });

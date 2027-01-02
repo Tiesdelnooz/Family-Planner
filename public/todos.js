@@ -21,7 +21,7 @@ export function weekEnds(now) {
   const sunday = now + (7 - new Date(dayKey(now)).getUTCDay()) % 7;
   return [dayKey(sunday), dayKey(sunday + 7)];
 }
-// The same words as in the window where the deadline is chosen. Next week turns into this week by itself.
+// The same words as in the window for the deadline. Next week turns into this week by itself.
 export function dueText(due, now) {
   const weeksAgo = (dayNumber(weekEnds(now)[0]) - dayNumber(weekEnds(dayNumber(due))[0])) / 7;
   if (weeksAgo > 0) return weeksAgo === 1 ? 'Letzte Woche' : `Vor ${weeksAgo} Wochen`;
@@ -35,19 +35,17 @@ export function doneText(done, now) {
   return ago < 1 ? 'Heute erledigt' : ago < 2 ? 'Gestern erledigt' : `Am ${dateText(done)} erledigt`;
 }
 
-// What the list shows: the ones with a deadline by date, the ones for someday by age, and the last ones that were done.
-// Those in justDone keep their place. The ones that someone dragged come in that order, and the others join them by date or age.
-// To-dos from before every one needed a deadline come after the ones that have it.
+// What the list shows: one list of what is open, and the last ones that were done. Those in justDone keep their place.
+// Without dragging, what has no deadline yet is at the top, the newest first, and then it goes by deadline. What was under
+// "Irgendwann", when the list still had that part, is at the end. The ones that someone dragged come in that order, and the others join them.
 export function arrangeTodos(todos, now, justDone = new Set()) {
   const isDone = (t) => t.done && !justDone.has(t.id);
-  const all = todos.filter((t) => !isDone(t)).map((todo) => {
-    const left = todo.due ? dayNumber(todo.due) - now : Infinity;
-    return { todo, age: Math.max(0, now - dayNumber(todo.since)), left, late: left < 0, near: left === 0 || left === 1 };
+  const open = todos.map((todo, nth) => ({ todo, nth })).filter((t) => !isDone(t.todo)).map(({ todo, nth }) => {
+    const left = todo.due ? dayNumber(todo.due) - now : null, age = now - dayNumber(todo.since);
+    return { todo, nth, age, left, late: left !== null && left < 0, near: left === 0 || left === 1, part: todo.due ? 1 : todo.someday ? 2 : 0 };
   });
-  const isSoon = (t) => !t.todo.someday || t.todo.due;
   return {
-    soon: inOrder(all.filter(isSoon), (a, b) => (a.left === b.left ? b.age - a.age : a.left - b.left)),
-    someday: inOrder(all.filter((t) => !isSoon(t)), (a, b) => b.age - a.age),
+    open: inOrder(open, (a, b) => a.part - b.part || (a.part === 0 ? a.age - b.age || b.nth - a.nth : a.left - b.left || b.age - a.age)),
     done: todos.filter(isDone).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)).slice(0, MAX_DONE).map((todo) => ({ todo }))
   };
 }
