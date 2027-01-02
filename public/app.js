@@ -699,8 +699,9 @@ let removedTodo = null; // just deleted, and can still come back
 const justDone = new Set(); // these stay in their place for a moment, in case the tap was a mistake
 let doneShown = 0; // how many of the done ones are in view
 function changeTodo(todo, change) {
-  const doneAt = 'done' in change ? { doneAt: change.done && Date.now() } : {};
-  todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change, ...doneAt } : t));
+  // The server does the same.
+  const more = { ...('done' in change && { doneAt: change.done && Date.now() }), ...(('due' in change || 'someday' in change) && { place: null }) };
+  todos = todos.map((t) => (t.id === todo.id ? { ...t, ...change, ...more } : t));
   render();
   save('todo/' + todo.id, change);
 }
@@ -715,7 +716,7 @@ function tickTodo(todo) {
 function addTodo(todo) {
   todos = [...todos, todo];
   render();
-  const { id, doneAt, ...fields } = todo;
+  const { id, doneAt, place, ...fields } = todo;
   save('todo/' + id, { ...fields, isNew: true });
 }
 function removeTodo(todo) {
@@ -730,28 +731,44 @@ function undoRemoveTodo() {
   clearTimeout(timer);
   removedTodo = null;
   addTodo(todo);
+  if (todo.place != null && !todo.done) orderTodos(Object.values(arrangeTodos(todos, today(), justDone)).find((list) => list.some((t) => t.todo.id === todo.id)).map((t) => t.todo.id));
+}
+function orderTodos(ids) {
+  todos = todos.map((t) => (ids.includes(t.id) ? { ...t, place: ids.indexOf(t.id) } : t));
+  render();
+  save('todos/order', { ids });
 }
 function listTodos() {
+  if (carried?.lifted) return; // drawn when it is put down
+  stopCarrying();
   const now = today();
   const shown = removedTodo ? [...todos.filter((t) => t.id !== removedTodo.todo.id), { ...removedTodo.todo, gone: true }] : todos;
   const { soon, someday, done } = arrangeTodos(shown, now, justDone);
-  const row = ({ todo, age, near, late }) => {
+  const overdue = soon.filter((t) => t.late && !t.todo.done && !t.todo.gone).length;
+  $('late-count').hidden = !overdue;
+  $('late-count').textContent = overdue;
+  $('todos-tab').setAttribute('aria-label', overdue ? `To-dos, ${overdue} überfällig` : 'To-dos');
+  const row = ({ todo, age, near, late }, part, canMove) => {
     if (todo.gone) {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
     const meta = todo.done ? doneText(todo.done, now) : todo.due ? dueText(todo.due, now) : todo.someday ? ageText(age) : 'noch ohne Datum';
-    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' ') },
+    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near'].filter(Boolean).join(' '), ...(part && { 'data-id': todo.id, 'data-part': part }) },
       el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: () => tickTodo(todo) },
         el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
-      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })));
+      el('button', { class: 'what', onclick: () => openTodo(todo) }, el('b', { text: todo.text }), el('span', { text: meta })),
+      ...(canMove && !todo.done ? [el('button', { class: 'grip', 'aria-label': `${todo.text} verschieben, mit den Pfeiltasten nach oben oder unten` }, icon(GRIP))] : []));
   };
-  $('todos').replaceChildren(...(soon.length ? soon.map(row) : [el('p', { text: 'Nichts zu tun' })]),
-    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map(row)] : []),
+  const { className, parentElement } = document.activeElement, focused = parentElement?.closest('#todos [data-id]')?.dataset.id;
+  $('todos').replaceChildren(...(soon.length ? soon.map((t) => row(t, 'soon', soon.length > 1)) : [el('p', { text: 'Nichts zu tun' })]),
+    ...(someday.length ? [el('h2', { text: 'Irgendwann' }), ...someday.map((t) => row(t, 'someday', someday.length > 1))] : []),
     ...(done.length ? doneShown ? [
       el('div', { class: 'done-head' }, el('h2', { text: 'Erledigt' }), el('button', { class: 'plain', text: 'Ausblenden', onclick: () => showDone(0) })),
-      ...done.slice(0, doneShown).map(row),
+      ...done.slice(0, doneShown).map((t) => row(t)),
       ...(done.length > doneShown ? [el('button', { class: 'plain', text: `Alle ${done.length} anzeigen`, onclick: () => showDone(Infinity) })] : [])
     ] : [el('button', { class: 'plain', text: `Letzte ${done.length > 1 ? Math.min(done.length, FEW_DONE) + ' ' : ''}erledigte anzeigen`, onclick: () => showDone(FEW_DONE) })] : []));
+  // The list is drawn anew, so the keyboard goes back to where it was.
+  if (focused) $('todos').querySelector(`[data-id="${focused}"] .${className}`)?.focus({ preventScroll: true });
 }
 const FEW_DONE = 5;
 function showDone(count) {
@@ -760,6 +777,82 @@ function showDone(count) {
   listTodos();
   if (opens) $('todos').lastChild.scrollIntoView({ block: 'nearest' });
 }
+
+// A to-do can be dragged within its own part of the list. A finger takes it by its grip, or holds it for a moment first, so that the list still scrolls.
+let carried = null, wasHeld = false;
+const partOf = (row) => [...$('todos').querySelectorAll(`[data-part=${row.dataset.part}]`)];
+function stopCarrying() {
+  clearTimeout(carried?.timer);
+  cancelAnimationFrame(carried?.frame);
+  carried = null;
+}
+function liftTodo() {
+  const scroller = getComputedStyle($('todos')).overflowY === 'auto' ? $('todos') : document.scrollingElement;
+  const spots = carried.rows.map((r) => ({ top: r.offsetTop, height: r.offsetHeight, bottom: r.offsetTop + r.offsetHeight }));
+  clearTimeout(carried.timer);
+  Object.assign(carried, { lifted: true, scroller, scrolled: scroller.scrollTop, spots });
+  wasHeld = true;
+  $('todos').setPointerCapture(carried.id);
+  $('todos').classList.add('dragging');
+  carried.row.classList.add('held');
+  followTodo();
+}
+function followTodo() {
+  const { row, rows, from, spots, scroller, scrolled, startY, y } = carried, own = spots[from];
+  const least = spots[0].top - own.top, most = spots.at(-1).bottom - own.bottom;
+  const wanted = y - startY + scroller.scrollTop - scrolled, way = Math.max(least, Math.min(most, wanted));
+  // Near the edge, the list moves along, as far as its part goes.
+  const box = scroller === $('todos') ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight - $('tabs').offsetHeight };
+  if (y > box.bottom - 50 && wanted < most) scroller.scrollTop += 6;
+  if (y < box.top + 50 && wanted > least) scroller.scrollTop -= 6;
+  const passed = spots.map(({ top, height }, i) => (i > from ? own.bottom + way > top + height / 2 : i < from && own.top + way < top + height / 2));
+  carried.to = from + passed.reduce((sum, is, i) => sum + (is ? Math.sign(i - from) : 0), 0);
+  rows.forEach((r, i) => { r.style.translate = `0 ${r === row ? way : passed[i] ? Math.sign(from - i) * own.height : 0}px`; });
+  carried.frame = requestAnimationFrame(followTodo);
+}
+function moveTodo(rows, from, to) {
+  const ids = rows.map((r) => r.dataset.id);
+  ids.splice(to, 0, ...ids.splice(from, 1));
+  orderTodos(ids);
+}
+$('todos').addEventListener('pointerdown', (event) => {
+  if (carried) return;
+  wasHeld = false;
+  const row = event.target.closest('[data-part]:not(.done)'), rows = row && partOf(row);
+  if (!row || event.button || rows.length < 2) return;
+  const isMouse = event.pointerType === 'mouse', atOnce = isMouse || event.target.closest('.grip'), { pointerId: id, clientX: x, clientY: y } = event;
+  carried = { id, isMouse, atOnce, row, rows, from: rows.indexOf(row), to: rows.indexOf(row), x, y, startY: y, timer: atOnce ? 0 : setTimeout(liftTodo, 350) };
+});
+$('todos').addEventListener('pointermove', (event) => {
+  if (event.pointerId !== carried?.id) return;
+  if (carried.lifted) { carried.y = event.clientY; return; }
+  const moved = Math.hypot(event.clientX - carried.x, event.clientY - carried.startY);
+  if (carried.atOnce && moved >= 5) { carried.y = event.clientY; liftTodo(); }
+  else if (!carried.atOnce && moved > 8) stopCarrying(); // the finger scrolls
+});
+for (const kind of ['pointerup', 'pointercancel']) $('todos').addEventListener(kind, (event) => {
+  if (event.pointerId !== carried?.id) return;
+  const { lifted, rows, from, to } = carried;
+  stopCarrying();
+  if (!lifted) return;
+  $('todos').classList.remove('dragging');
+  if (kind === 'pointerup' && from !== to) moveTodo(rows, from, to);
+  else listTodos();
+});
+// The list must not scroll under a to-do that is carried, and holding one opens no menu.
+$('todos').addEventListener('touchmove', (event) => { if (carried?.lifted) event.preventDefault(); }, { passive: false });
+$('todos').addEventListener('contextmenu', (event) => { if (carried && !carried.isMouse) event.preventDefault(); });
+// Letting go of a to-do is not a tap on it.
+$('todos').addEventListener('click', (event) => { if (wasHeld && event.detail) event.stopPropagation(); }, true);
+$('todos').addEventListener('keydown', (event) => {
+  const by = { ArrowUp: -1, ArrowDown: 1 }[event.key], row = event.target.closest('.grip')?.parentElement;
+  if (!by || !row || carried) return;
+  event.preventDefault();
+  const rows = partOf(row), from = rows.indexOf(row);
+  if (!rows[from + by]) return;
+  moveTodo(rows, from, from + by);
+});
+
 let openedTodo = null; // null for a new one
 function openTodo(todo) {
   openedTodo = todo;
@@ -902,6 +995,25 @@ const aboveKeyboard = () => {
 };
 for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, aboveKeyboard);
 $('clear-dinner').addEventListener('click', () => setDinner(''));
+// On a phone the week and the to-dos each have a tab. Larger screens show both, and no tabs.
+const scrolled = {};
+let tab = 'week', leftAt = 0;
+function showTab(next) {
+  // A tap on the tab that is open goes back to the top.
+  scrolled[tab] = next === tab ? 0 : scrollY;
+  tab = next;
+  $('planner').classList.toggle('on-todos', tab === 'todos');
+  for (const name of ['week', 'todos']) $(name + '-tab').setAttribute('aria-current', name === tab ? 'page' : 'false');
+  scrollTo(0, scrolled[tab] ?? 0);
+}
+showTab(tab);
+$('week-tab').addEventListener('click', () => showTab('week'));
+$('todos-tab').addEventListener('click', () => showTab('todos'));
+// A phone keeps the page when the planner is closed, so opening it again later starts with the week too.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leftAt = Date.now();
+  else if (tab !== 'week' && Date.now() - leftAt > 10 * 60_000 && !document.querySelector('dialog[open]')) showTab('week');
+});
 $('add-todo').addEventListener('click', () => openTodo(null));
 $('remove-todo').addEventListener('click', () => { $('todo').close(); removeTodo(openedTodo); });
 $('todo-when').addEventListener('change', (event) => {

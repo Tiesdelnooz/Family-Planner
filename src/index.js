@@ -62,6 +62,9 @@ export class FamilyStore extends DurableObject {
     if (!this.sql.exec("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'doneAt'").toArray().length) {
       this.sql.exec('ALTER TABLE todos ADD COLUMN doneAt INTEGER'); // tells which was done last
     }
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'place'").toArray().length) {
+      this.sql.exec('ALTER TABLE todos ADD COLUMN place INTEGER'); // where someone dragged it, smallest first
+    }
     const isNew = !this.has('who');
     if (isNew) {
       this.sql.exec("INSERT INTO who (id, name, colour) VALUES ('mama', 'Mama', 0), ('papa', 'Papa', 1), ('kita', 'Kita', 2)");
@@ -232,7 +235,7 @@ export class FamilyStore extends DurableObject {
   }
   // Dates are written as 2027-01-31.
   todos() {
-    return this.sql.exec('SELECT id, text, since, due, someday, done, doneAt FROM todos').toArray().map((t) => ({ ...t, someday: Boolean(t.someday) }));
+    return this.sql.exec('SELECT id, text, since, due, someday, done, doneAt, place FROM todos').toArray().map((t) => ({ ...t, someday: Boolean(t.someday) }));
   }
   // Changes only the given fields, so that two people can change the same to-do. One that was deleted meanwhile stays deleted.
   changeTodo(id, { isNew, gone, ...fields }) {
@@ -244,6 +247,8 @@ export class FamilyStore extends DurableObject {
       for (const name of ['text', 'since', 'due', 'someday', 'done']) {
         if (name in fields) this.sql.exec(`UPDATE todos SET ${name} = ? WHERE id = ?`, fields[name], id);
       }
+      // With another deadline, it goes by date again.
+      if ('due' in fields || 'someday' in fields) this.sql.exec('UPDATE todos SET place = NULL WHERE id = ?', id);
       // The last ones that were done stay, a new one takes the place of the oldest.
       if ('done' in fields) {
         this.sql.exec('UPDATE todos SET doneAt = ? WHERE id = ?', fields.done && Date.now(), id);
@@ -251,6 +256,9 @@ export class FamilyStore extends DurableObject {
       }
     }
     return '';
+  }
+  orderTodos(ids) {
+    this.ctx.storage.transactionSync(() => ids.forEach((id, i) => this.sql.exec('UPDATE todos SET place = ? WHERE id = ?', i, id)));
   }
   setNotes(text) {
     this.sql.exec('INSERT INTO notes (id, text) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET text = ?1', text);
@@ -459,6 +467,12 @@ async function api(request, env, path) {
     const { week } = await request.json();
     if (!Array.isArray(week) || week.length !== 7 || !week.every(isList)) return json({ error: 'invalid' }, 400);
     return result(await store(env).setNormal(week, tomorrow(env.TIME_ZONE || 'Europe/Amsterdam')));
+  }
+  if (route === 'PUT /api/todos/order') {
+    const { ids } = await request.json();
+    if (!Array.isArray(ids) || ids.length > MAX_TODOS + MAX_DONE || !ids.every((id) => typeof id === 'string')) return json({ error: 'invalid' }, 400);
+    await store(env).orderTodos(ids);
+    return json({ ok: true });
   }
   const todo = route.match(/^PUT \/api\/todo\/([\w-]{1,40})$/);
   if (todo) {

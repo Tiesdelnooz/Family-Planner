@@ -36,7 +36,7 @@ export function doneText(done, now) {
 }
 
 // What the list shows: the ones with a deadline by date, the ones for someday by age, and the last ones that were done.
-// Those in justDone keep their place.
+// Those in justDone keep their place. The ones that someone dragged come in that order, and the others join them by date or age.
 // To-dos from before every one needed a deadline come after the ones that have it.
 export function arrangeTodos(todos, now, justDone = new Set()) {
   const isDone = (t) => t.done && !justDone.has(t.id);
@@ -46,8 +46,17 @@ export function arrangeTodos(todos, now, justDone = new Set()) {
   });
   const isSoon = (t) => !t.todo.someday || t.todo.due;
   return {
-    soon: all.filter(isSoon).sort((a, b) => (a.left === b.left ? b.age - a.age : a.left - b.left)),
-    someday: all.filter((t) => !isSoon(t)).sort((a, b) => b.age - a.age),
+    soon: inOrder(all.filter(isSoon), (a, b) => (a.left === b.left ? b.age - a.age : a.left - b.left)),
+    someday: inOrder(all.filter((t) => !isSoon(t)), (a, b) => b.age - a.age),
     done: todos.filter(isDone).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)).slice(0, MAX_DONE).map((todo) => ({ todo }))
   };
+}
+function inOrder(list, compare) {
+  const isPlaced = (t) => t.todo.place != null;
+  const out = list.filter(isPlaced).sort((a, b) => a.todo.place - b.todo.place);
+  for (const t of list.filter((t) => !isPlaced(t)).sort(compare)) {
+    const next = out.findIndex((other) => compare(t, other) < 0);
+    out.splice(next < 0 ? out.length : next, 0, t);
+  }
+  return out;
 }

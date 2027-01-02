@@ -31,6 +31,16 @@ test('deadlines go by date, someday goes by age', () => {
   assert.deepEqual(names(soon.filter((t) => t.near)), ['tomorrow']);
 });
 
+test('dragged to-dos keep their order, others join them by date', () => {
+  const { soon, someday } = arrangeTodos([
+    todo('c', '2026-12-30', { due: '2027-01-20', place: 0 }), todo('a', '2026-12-30', { due: '2027-01-03', place: 1 }), todo('b', '2026-12-30', { due: '2027-01-10', place: 2 }),
+    todo('new', '2027-01-01', { due: '2027-01-05' }), todo('last', '2027-01-01', { due: '2027-02-01' }),
+    todo('young', '2026-12-30', { someday: true, place: 0 }), todo('old', '2026-06-01', { someday: true, place: 1 }), todo('newest', '2027-01-01', { someday: true })
+  ], now);
+  assert.deepEqual(names(soon), ['new', 'c', 'a', 'b', 'last']);
+  assert.deepEqual(names(someday), ['young', 'old', 'newest']);
+});
+
 test('a week ends on Sunday', () => {
   assert.deepEqual(weekEnds(now), ['2027-01-03', '2027-01-10']); // a Friday
   assert.deepEqual(weekEnds(dayNumber('2027-01-03')), ['2027-01-03', '2027-01-10']);
