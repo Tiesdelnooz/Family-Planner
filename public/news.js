@@ -1,5 +1,8 @@
 // What changed for the family in each version, newest first. CLAUDE.md says how to add one.
 export const NEWS = [
+  { version: 7, date: '2027-01-02', items: [
+    'Ein bunter Funkenregen belohnt jetzt To-dos, die du rechtzeitig abhakst.'
+  ] },
   { version: 6, date: '2027-01-02', items: [
     'Nach jedem Update zeigt dir der Planer, was neu ist.',
     'Alle Versionen stehen in den Einstellungen unter „Was ist neu?“.'
