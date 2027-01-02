@@ -759,7 +759,7 @@ function tickTodo(todo, tick) {
   if (isLast) {
     const box = document.querySelector('.todos').getBoundingClientRect(), low = Math.min(box.bottom, innerHeight - $('tabs').offsetHeight);
     confetti({ left: box.left, right: box.right, bottom: low, height: low - Math.max(0, box.top) });
-  } else if (todo.due && dayNumber(todo.due) < today()) burst(left + width / 2, top + height / 2);
+  } else if (todo.due && dayNumber(todo.due) >= today()) burst(left + width / 2, top + height / 2);
 }
 // What was just done folds away, and the rest of the list slides up.
 function foldDone() {
@@ -826,7 +826,7 @@ function listTodos() {
       return el('div', { class: 'todo gone' }, el('p', { text: `„${todo.text}“ gelöscht` }), el('button', { class: 'plain', text: 'Rückgängig', onclick: undoRemoveTodo }));
     }
     const isJustDone = todo.done && isOpen;
-    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near', isJustDone && 'just-done', isJustDone && late && 'was-late', todo.id === takenBack && 'taken-back'].filter(Boolean).join(' '), ...(isOpen && { 'data-id': todo.id }) },
+    return el('div', { class: ['todo', todo.done ? 'done' : late ? 'late' : near && 'near', isJustDone && 'just-done', isJustDone && todo.due && !late && 'in-time', todo.id === takenBack && 'taken-back'].filter(Boolean).join(' '), ...(isOpen && { 'data-id': todo.id }) },
       el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(Boolean(todo.done)), 'aria-label': `${todo.text} erledigt`, onclick: (event) => tickTodo(todo, event.currentTarget.firstChild) },
         el('span', {}, ...(todo.done ? [icon(CHECK)] : []))),
       el('div', { class: 'what' },
