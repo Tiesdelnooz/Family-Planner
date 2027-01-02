@@ -159,6 +159,7 @@
     <p id="order-hint" class="hint">Ziehe die Namen in die Reihenfolge, die du möchtest. Ganztägige Termine stehen an jedem Tag in dieser Reihenfolge oben.</p>
     <div id="profiles"></div>
     <button id="add-profile" class="soft">+ Name hinzufügen</button>
+    <button id="open-news"><b>Was ist neu?</b><span id="version"></span></button>
   </div>
   <form id="profile" hidden>
     <h3 id="profile-title"></h3>
@@ -174,6 +175,12 @@
       <button type="button" class="danger" id="remove-profile">Entfernen</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="news" class="sheet" aria-labelledby="news-title">
+  <div class="top"><h2 id="news-title"></h2><button class="round" data-close aria-label="Schließen"></button></div>
+  <div id="news-list"></div>
+  <div id="news-foot" class="foot"><button id="all-news" class="plain">Alle Versionen</button></div>
 </dialog>
 
 <dialog id="detail" aria-labelledby="detail-title">

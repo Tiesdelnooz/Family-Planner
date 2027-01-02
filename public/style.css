@@ -362,6 +362,19 @@ h3 { margin: 0; font-size: 1.1rem; }
 .danger { min-height: max(44px, 2.75rem); padding: 0 1rem; margin-left: auto; border-radius: .75rem; font-weight: 600; color: #b42318; }
 .danger.sure { background: #b42318; color: #fff; }
 input { height: max(46px, 3rem); border: 2px solid #758391; border-radius: .625rem; padding: 0 .75rem; font-size: max(16px, 1.1rem); background: #fff; }
+#open-news { min-height: 3.4rem; margin-top: .5rem; padding: .4rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-radius: .85rem; background: #f1f3f6; }
+#open-news b { font-weight: 600; }
+#open-news span, #news h3 span { font-size: 1rem; font-weight: 400; color: #55616c; }
+/* Only the list scrolls, so the title and the cross stay in view. */
+#news { width: min(32rem, calc(100vw - 2rem)); overflow: hidden; }
+#news .top { align-items: center; }
+#news-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 1.5rem; scrollbar-width: thin; }
+#news h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+#news ul { margin: .5rem 0 0; padding-left: 1.2rem; display: grid; gap: .45rem; line-height: 1.4; text-wrap: pretty; }
+#news li::marker { color: #1d4ed8; }
+#news-foot { margin-left: -.75rem; }
+#all-news { color: #1d4ed8; }
+@media (max-width: 600px) { #news { width: 100vw; } }
 #detail { background: var(--c); width: min(30rem, calc(100vw - 2rem)); font-size: 1.2rem; gap: .5rem; }
 #detail h2 { font-size: 2rem; overflow-wrap: anywhere; }
 #detail .round { background: #fff; }
